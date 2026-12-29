@@ -102,11 +102,15 @@ export default function Settings() {
         options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
     </Section>
     <Section title="About" info="offline">
-      <Loaded q={info}>{(d) => <dl className="card kv">
-        <dt>Grocy</dt><dd>{d.grocy_version.Version} ({d.grocy_version.ReleaseDate})</dd>
-        <dt>PHP</dt><dd>{d.php_version}</dd>
-        <dt>SQLite</dt><dd>{d.sqlite_version}</dd>
-      </dl>}</Loaded>
+      <div className="card stack">
+        {/* Outside Loaded: the app's own version shows while Grocy is loading or unreachable. */}
+        <dl className="kv"><dt>Pantry</dt><dd>{__APP_VERSION__}</dd></dl>
+        <Loaded q={info}>{(d) => <dl className="kv">
+          <dt>Grocy</dt><dd>{d.grocy_version.Version} ({d.grocy_version.ReleaseDate})</dd>
+          <dt>PHP</dt><dd>{d.php_version}</dd>
+          <dt>SQLite</dt><dd>{d.sqlite_version}</dd>
+        </dl>}</Loaded>
+      </div>
     </Section>
     <Section title="Sign out" info="signOut">
       <div className="card stack">

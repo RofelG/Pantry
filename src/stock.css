@@ -24,6 +24,8 @@ label.field > span { font-weight: 600; }
 /* The rule above would otherwise show a hidden video and push the message out of view. */
 .scanner video[hidden] { display: none; }
 .scanner-aim { position: absolute; inset: 28% 10%; border: 3px solid #fff; border-radius: 12px; opacity: .85; pointer-events: none; }
+.scanner-hit { position: absolute; inset: 0; border: 4px solid var(--ok); border-radius: var(--radius); opacity: 0; pointer-events: none; animation: scanner-hit .5s ease-out; }
+@keyframes scanner-hit { from { opacity: 1; scale: 1.03; } to { opacity: 0; scale: 1; } }
 .scanner-torch { position: absolute; right: 8px; bottom: 8px; background: var(--surface); }
 .scanner-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; padding: 16px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; }
 .scanner-error p { margin: 0; }

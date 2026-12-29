@@ -88,7 +88,8 @@ function useOnline() {
 
 function ShoppingBadge() {
   const count = useObjects<ShoppingItem>('shopping_list').data?.filter((x) => !Number(x.done)).length
-  return count ? <span className="badge" aria-label={`${count} to buy`}>{count > 99 ? '99+' : count}</span> : null
+  // Keyed by count, so the badge pops each time the number changes.
+  return count ? <span key={count} className="badge pop" aria-label={`${count} to buy`}>{count > 99 ? '99+' : count}</span> : null
 }
 
 function Nav() {

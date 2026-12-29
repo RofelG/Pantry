@@ -27,6 +27,9 @@ Run one test file with `npx vitest run tests/stock.test.ts`.
 - **Delegate code.** Cheaper subagents write the code. The main agent plans, briefs, reviews and tests, and makes
   sure the result does not stray from the idea.
 - **Always make a new branch** for a new feature or change. Never commit changes straight to `main`.
+- **Every pull request raises the version by 0.0.1** from the one on `main`, with
+  `npm version patch --no-git-tag-version`. **A GitHub release decides the bigger step**: 0.1 (`minor`) or 1.0
+  (`major`). Ask the owner which. The app is before its first full release, which started at 0.1.0.
 - **Wizards for everyday actions**, never a long scrolling form. Only master data editing may be one long form.
 - **Dates must be easy to pick.** Always use `DateField`, which opens full screen and centred.
 - **Mobile first and easy**, with "i" buttons (`<Info topic>`) that explain things.
