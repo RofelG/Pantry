@@ -7,7 +7,7 @@ const topics = {
   product: { title: 'Product actions', body: ['Add: you bought some. Use: you ate or finished some. Open: a package is now open, which may shorten its date.', 'Move: put it in another place, such as the freezer. Count: correct the amount when the app and the shelf disagree.'] },
   entries: { title: 'What is on the shelf', body: ['Each purchase is kept separately, because each has its own date, place and price.', 'Tap one to fix its details, or to use exactly that one.'] },
   amount: { title: 'Amount', body: ['Pick the unit first if the product has several, for example packs and pieces. The app converts for you.', 'You can type decimals such as 0.5.'] },
-  dueDate: { title: 'Date on the package', body: ['Tap the date to open a large calendar, or use a shortcut such as “1 week”.', 'Pick “Never expires” for things like salt or dish soap.'] },
+  dueDate: { title: 'Date on the package', body: ['Tap the date to open a large calendar, or use a shortcut such as “1 year”.', 'Pick “Never” for things like salt or dish soap.'] },
   place: { title: 'Place', body: ['Where you keep it. If you choose a freezer, Grocy can extend the date using the product’s freezer setting.'] },
   price: { title: 'Price and store', body: ['Optional. Enter what you paid in total and the app works out the price per unit.', 'This feeds the price history and the spending page.'] },
   spoiled: { title: 'Thrown away', body: ['Turn this on when the food went bad and was not eaten. Grocy uses it to work out how often a product spoils.'] },

@@ -39,8 +39,9 @@ Picking dates must be easy. Always use `DateField`, never the browser's `<input 
 
 - The field is a large button showing the date and how far away it is.
 - It opens a **full-screen calendar, centred on the screen**.
-- Shortcuts come first and depend on the purpose: "1 week" and "Never expires" for food, "Tomorrow" for plans,
+- Shortcuts come first and depend on the purpose: "1 year" and "Never" for food, "Tomorrow" for plans,
   "Yesterday" for things that already happened.
+- Keep shortcuts few enough to share one line at 320 px.
 - One tap on a shortcut or day chooses it and closes the calendar.
 - Arrows move by month and by year (the year arrows are left out on the narrowest screens). The week starts on the
   day usual for the device's language.

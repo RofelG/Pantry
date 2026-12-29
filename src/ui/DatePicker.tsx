@@ -8,9 +8,8 @@ type Shortcut = [string, string]
 function shortcuts(kind: Kind): Shortcut[] {
   const t = today()
   if (kind === 'past') return [['Today', t], ['Yesterday', addDays(t, -1)], ['2 days ago', addDays(t, -2)], ['Last week', addDays(t, -7)]]
-  if (kind === 'plan') return [['Today', t], ['Tomorrow', addDays(t, 1)], ['In 3 days', addDays(t, 3)], ['In 1 week', addDays(t, 7)], ['In 2 weeks', addDays(t, 14)], ['In 1 month', addMonths(t, 1)]]
-  return [['3 days', addDays(t, 3)], ['1 week', addDays(t, 7)], ['2 weeks', addDays(t, 14)], ['1 month', addMonths(t, 1)], ['3 months', addMonths(t, 3)],
-    ['6 months', addMonths(t, 6)], ['1 year', addMonths(t, 12)], ['2 years', addMonths(t, 24)], ['Never expires', NEVER]]
+  if (kind === 'plan') return [['Today', t], ['Tomorrow', addDays(t, 1)]]
+  return [['3 months', addMonths(t, 3)], ['6 months', addMonths(t, 6)], ['1 year', addMonths(t, 12)], ['2 years', addMonths(t, 24)], ['Never', NEVER]]
 }
 
 /** What the arrows move by in each view, in months, and where tapping the header leads. */
@@ -50,7 +49,7 @@ function DateDialog({ value, label, kind, clearable, onPick, onClose }: { value:
   return <Sheet title={label} onClose={onClose} size="full">
     <div className="picker">
       <div className="quick-dates">
-        {shortcuts(kind).map(([name, d]) => <button type="button" key={name} aria-pressed={d === value} onClick={() => onPick(d)}>{name}</button>)}
+        {shortcuts(kind).map(([name, d]) => <button type="button" key={name} aria-label={d === NEVER ? 'Never expires' : undefined} aria-pressed={d === value} onClick={() => onPick(d)}>{name}</button>)}
         {clearable && <button type="button" onClick={() => onPick(null)}>No date</button>}
       </div>
       <div className="cal-head">

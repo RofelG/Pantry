@@ -249,9 +249,14 @@ dialog.sheet::backdrop { background: rgb(8 12 30 / .6); }
 /* The calendar: big and dead centre on every screen. */
 .sheet-full .sheet-body { display: flex; flex-direction: column; padding: 8px 4px calc(8px + var(--safe-b)); }
 .picker { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 480px; margin: auto; }
-.quick-dates { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 8px; }
-.quick-dates button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.quick-dates { display: flex; justify-content: center; gap: 6px; padding: 0 8px; }
+.quick-dates button { min-height: 44px; padding: 0 10px; font-size: .8125rem; white-space: nowrap; border: 1px solid var(--line); border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .quick-dates [aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+/* Five shortcuts must still share one line on a narrow phone. */
+@media (max-width: 399.98px) {
+  .quick-dates { gap: 4px; padding: 0 4px; }
+  .quick-dates button { padding: 0 5px; font-size: .75rem; }
+}
 .cal-head { display: flex; align-items: center; }
 .cal-title { display: flex; flex: 1; justify-content: center; min-width: 0; text-align: center; font-size: 1.15rem; font-weight: 700; }
 .cal-title button { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 12px; background: transparent; font-weight: 700; }
