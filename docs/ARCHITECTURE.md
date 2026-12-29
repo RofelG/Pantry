@@ -103,6 +103,10 @@ Subscriptions the push service reports as gone (404 or 410) are removed.
 | `src/ui/` | Shared components: sheets, wizards, the date picker, the scanner view |
 | `src/lib/` | Data access and rules. `stock.ts`, `dates.ts`, `mealNeeds.ts` and `urgency.ts` are plain logic. |
 
+The version shown in Settings > About comes from `version` in `package.json`. `vite.config.ts` reads it and
+injects it as `__APP_VERSION__` at build time, so change it there and nowhere else. The Docker build copies
+`package.json` into the build stage, so the image gets the same number.
+
 ### Reading data
 
 Components read through `useG(path)` or `useObjects(entity)` in `lib/data.ts`. The query key is `['g', path]`,

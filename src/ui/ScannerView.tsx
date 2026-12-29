@@ -22,6 +22,8 @@ export function ScannerView({ onCode, paused, cancelled }: { onCode: (code: stri
   const [error, setError] = useState('')
   const [track, setTrack] = useState<MediaStreamTrack | null>(null)
   const [torch, setTorch] = useState(false)
+  // Each accepted code bumps this, and the keyed highlight replays once.
+  const [accepted, setAccepted] = useState(0)
   const running = visible && !pauseOff && !idleOff
 
   useEffect(() => {
@@ -83,6 +85,7 @@ export function ScannerView({ onCode, paused, cancelled }: { onCode: (code: stri
             seen.current = read.seen
             if (read.accept) {
               navigator.vibrate?.(60)
+              setAccepted((n) => n + 1)
               latest.current.onCode(code)
             }
           }
@@ -105,6 +108,7 @@ export function ScannerView({ onCode, paused, cancelled }: { onCode: (code: stri
 
   return <div className="scanner">
     <video ref={video} playsInline muted autoPlay hidden={!!error || !running} />
+    {accepted > 0 && <i key={accepted} className="scanner-hit" aria-hidden />}
     {error
       ? <div className="scanner-error" role="alert"><p>{error}</p><button type="button" className="btn small" onClick={() => { setError(''); setAttempt(attempt + 1) }}>Try the camera again</button></div>
       : idleOff

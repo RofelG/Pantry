@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
+/** The version shown in Settings > About. package.json is the only place it is written. */
+const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
+
 /** Writes /sw.js with the built file list and a version, so every build replaces the old worker. */
 function serviceWorker(): Plugin {
   return {
@@ -24,6 +27,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   plugins: [react(), serviceWorker()],
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   build: { assetsInlineLimit: 0 },
   server: { proxy: { '/api': 'http://localhost:3080' } },
 })

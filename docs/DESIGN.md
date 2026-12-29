@@ -84,7 +84,11 @@ raw colours, so light and dark both work. The camera view is the one exception, 
   Digits are equal width so amounts line up.
 - **Shape:** corners are 14 px on cards (`--radius`), 12 px on buttons and fields, 22 px on sheets.
 - **Icons:** Lucide, always with a text label or an `aria-label`.
-- **Motion:** brief and functional. It turns off when the device asks for reduced motion.
+- **Motion:** brief (120 to 450 ms) and tied to something that happened: a page or row arriving, a wizard step,
+  a press, a selection, a stamp landing, a toast, a count changing, a barcode accepted. Each plays once and never
+  loops (the loading placeholder is the one exception). Only transform and opacity move, and the page itself never
+  gets a transform. Lists animate on mount, so a refetch does not replay them. Everything turns off when the device
+  asks for reduced motion, including the sheet backdrop.
 
 ### The date stamp
 
