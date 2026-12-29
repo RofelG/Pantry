@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NEVER } from '../src/lib/dates.ts'
-import { addAmount, barcodeVariants, consumeBody, countAmount, defaultDueDate, describeLog, periodRange, printedBarcode, snap, spendTotals, unitPrice } from '../src/lib/stock.ts'
+import { addAmount, barcodeVariants, consumeBody, countAmount, defaultDueDate, deleteBody, deleteTargets, describeLog, periodRange, printedBarcode, snap, spendTotals, unitPrice } from '../src/lib/stock.ts'
 
 const jar = { enable_tare_weight_handling: 1 as const, tare_weight: 200 }
 const box = { enable_tare_weight_handling: 0 as const, tare_weight: 0 }
@@ -63,4 +63,39 @@ it('knows both ways a UPC-A is read', () => {
 it('words the journal plainly', () => {
   expect(describeLog({ transaction_type: 'consume', amount: -2, spoiled: 0 }, 'Eggs', '2 Pieces')).toBe('Used 2 Pieces of Eggs')
   expect(describeLog({ transaction_type: 'consume', amount: -1, spoiled: 1 }, 'Milk', '1 Bottle')).toBe('Threw away 1 Bottle of Milk')
+})
+
+describe('delete all stock', () => {
+  it('sets the amount to zero, so nothing is booked as used', () => {
+    expect(deleteBody({ enable_tare_weight_handling: 0, tare_weight: 0 })).toEqual({ new_amount: 0 })
+  })
+  it('sets a weighed product to its empty container, as a stock count does', () => {
+    expect(deleteBody({ enable_tare_weight_handling: 1, tare_weight: 350 })).toEqual({ new_amount: 350 })
+  })
+})
+
+describe('delete targets', () => {
+  const line = (id: number, amount: number, parent: number | null = null, tare = 0) =>
+    ({ amount, product: { id, parent_product_id: parent, enable_tare_weight_handling: (tare ? 1 : 0) as 0 | 1, tare_weight: tare } })
+  it('a plain product is its own target', () => {
+    expect(deleteTargets([line(1, 3)], 1).map((r) => r.product.id)).toEqual([1])
+  })
+  it('a parent with stock only in sub products is emptied through the sub products', () => {
+    const rows = [line(1, 0), line(2, 4, 1)]
+    expect(deleteTargets(rows, 1).map((r) => r.product.id)).toEqual([2])
+  })
+  it('a parent with its own and sub product stock empties both, the parent first', () => {
+    const rows = [line(2, 4, 1), line(1, 2)]
+    expect(deleteTargets(rows, 1).map((r) => r.product.id)).toEqual([1, 2])
+  })
+  it('a product with zero own amount is skipped', () => {
+    expect(deleteTargets([line(1, 0), line(2, 0, 1)], 1)).toEqual([])
+  })
+  it('a weighed sub product is set to its own empty container', () => {
+    const [child] = deleteTargets([line(2, 500, 1, 350)], 1)
+    expect(deleteBody(child.product)).toEqual({ new_amount: 350 })
+  })
+  it('ignores unrelated products', () => {
+    expect(deleteTargets([line(1, 2), line(5, 9, 4)], 1).map((r) => r.product.id)).toEqual([1])
+  })
 })
