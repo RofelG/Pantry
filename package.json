@@ -1,0 +1,44 @@
+{
+  "name": "grocy-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --env-file=.env --watch server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "node --env-file-if-exists=.env server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.6",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@tanstack/query-async-storage-persister": "^5.109.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-query-persist-client": "^5.109.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
+    "@vitejs/plugin-react": "^6.4.0",
+    "barcode-detector": "^3.2.6",
+    "dompurify": "^3.5.2",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "zxing-wasm": "^3.1.9"
+  }
+}

@@ -1,0 +1,27 @@
+# TrueNAS SCALE: Apps > Discover Apps > Custom App > Install via YAML.
+# Replace every CHANGE_ME before installing.
+services:
+  pantry:
+    image: grocy-web:latest
+    pull_policy: never
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    ports:
+      - "3080:3080"
+    volumes:
+      - pantry-data:/data
+    environment:
+      GROCY_URL: "http://CHANGE_ME:PORT"
+      GROCY_API_KEY: "CHANGE_ME"
+      APP_PASSWORD: "CHANGE_ME" # at least 12 characters, or the app will not start
+      PUBLIC_URL: "https://CHANGE_ME"
+      CLIENT_IP_HEADER: "CF-Connecting-IP" # behind a Cloudflare tunnel; remove if not behind a proxy
+      TZ: "Etc/UTC" # your timezone, for example Europe/London
+
+volumes:
+  pantry-data:

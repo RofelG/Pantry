@@ -1,0 +1,116 @@
+import { Minus, Plus } from 'lucide-react'
+import { memo, useDeferredValue, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { grocy } from '../lib/api.ts'
+import { act, active, qty, undoStock, useG, useMaster, useSoonDays } from '../lib/data.ts'
+import { consumeBody } from '../lib/stock.ts'
+import type { LogRow, Product, StockRow, Unit, Volatile } from '../lib/types.ts'
+import { tone } from '../lib/urgency.ts'
+import { Empty, Loaded, Page, Sheet, Stamp, Thumb } from '../ui/base.tsx'
+import { matches, ProductSearch, SearchBox } from '../ui/pickers.tsx'
+import { NewProductWizard } from '../ui/NewProductWizard.tsx'
+import { StockWizard } from '../ui/StockWizard.tsx'
+import '../stock.css'
+
+const filters = [
+  { value: '', label: 'All' }, { value: 'soon', label: 'Use soon' }, { value: 'past', label: 'Past date' },
+  { value: 'low', label: 'Running low' }, { value: 'opened', label: 'Opened' },
+] as const
+const sorts = { name: 'Name', date: 'Date', amount: 'Amount' }
+type Sort = keyof typeof sorts
+type Item = { product: Product; amount: number; opened: number; date: string | null; due: 1 | 2 }
+
+export default function Stock() {
+  const stock = useG<StockRow[]>('/stock')
+  const volatile = useG<Volatile>('/stock/volatile')
+  const { groups, locations, units } = useMaster()
+  const soon = useSoonDays()
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const filter = params.get('f') ?? ''
+  const place = Number(params.get('place'))
+  const group = Number(params.get('group'))
+  const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('stockSort') as Sort) in sorts ? localStorage.getItem('stockSort') as Sort : 'name')
+  const [adding, setAdding] = useState(false)
+  const [creating, setCreating] = useState<string | null>(null)
+  const [addId, setAddId] = useState<number | null>(null)
+  const search = useDeferredValue(q)
+
+  const set = (key: string, value: string) => setParams((p) => {
+    if (value) p.set(key, value)
+    else p.delete(key)
+    return p
+  }, { replace: true })
+
+  const items = useMemo(() => {
+    const v = volatile.data
+    const only = filter === 'soon' ? v?.due_products : filter === 'past' ? [...v?.overdue_products ?? [], ...v?.expired_products ?? []] : undefined
+    const ids = filter === 'low' ? new Set(v?.missing_products.map((m) => m.id)) : only && new Set(only.map((r) => r.product_id))
+    const all: Item[] = (stock.data ?? []).map((r) => ({ product: r.product, amount: r.amount_aggregated, opened: r.amount_opened, date: r.best_before_date, due: r.due_type }))
+    if (filter === 'low') {
+      const have = new Set(all.map((i) => i.product.id))
+      for (const m of v?.missing_products ?? []) if (!have.has(m.id)) all.push({ product: m.product, amount: 0, opened: 0, date: null, due: m.product.due_type })
+    }
+    return all
+      .filter((i) => (!ids || ids.has(i.product.id)) && (filter !== 'opened' || i.opened > 0)
+        && (!place || i.product.location_id === place) && (!group || i.product.product_group_id === group)
+        && (search ? matches(i.product.name, search) : filter || !i.product.hide_on_stock_overview))
+      .sort((a, b) => (sort === 'date' ? (a.date ?? '9999').localeCompare(b.date ?? '9999') : sort === 'amount' ? a.amount - b.amount : 0)
+        || a.product.name.localeCompare(b.product.name))
+  }, [stock.data, volatile.data, filter, place, group, search, sort])
+
+  const add = (id: number) => { setAdding(false); setAddId(id) }
+  const create = (name: string) => { setAdding(false); setCreating(name) }
+  const from = params.size ? `?${params}` : ''
+
+  return <Page title="Stock" info="stock" action={<button type="button" className="btn primary small" onClick={() => setAdding(true)}><Plus size={18} /> Add to stock</button>}>
+    <SearchBox value={q} onChange={(v) => set('q', v)} placeholder="Search your stock" />
+    <div className="chips" role="group" aria-label="Show">
+      {filters.map((f) => <button type="button" className="chip" key={f.value} aria-pressed={f.value === filter} onClick={() => set('f', f.value)}>{f.label}</button>)}
+    </div>
+    <div className="filter-row">
+      <select aria-label="Usual place" value={place || ''} onChange={(e) => set('place', e.target.value)}>
+        <option value="">Any place</option>{active(locations).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select>
+      <select aria-label="Product group" value={group || ''} onChange={(e) => set('group', e.target.value)}>
+        <option value="">Any group</option>{active(groups).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+      </select>
+      <select aria-label="Sort by" value={sort} onChange={(e) => { localStorage.setItem('stockSort', e.target.value); setSort(e.target.value as Sort) }}>
+        {Object.entries(sorts).map(([k, label]) => <option key={k} value={k}>By {label.toLowerCase()}</option>)}
+      </select>
+    </div>
+    <Loaded q={stock}>{() => items.length
+      ? <List items={items} units={units} soon={soon} from={from} />
+      : <Empty action={params.size
+          ? <button type="button" className="btn" onClick={() => setParams({}, { replace: true })}>Show everything</button>
+          : <button type="button" className="btn primary" onClick={() => setAdding(true)}>Add to stock</button>}>
+          {params.size ? 'Nothing matches.' : 'Your stock is empty.'}
+        </Empty>}</Loaded>
+
+    {adding && <Sheet title="Add to stock" size="tall" onClose={() => setAdding(false)}
+      footer={<button type="button" className="btn" onClick={() => create('')}>Create a new product</button>}>
+      <ProductSearch onPick={add} onText={create} textLabel="Create" />
+    </Sheet>}
+    {creating !== null && <NewProductWizard name={creating || undefined} onClose={() => setCreating(null)} onCreated={setAddId} />}
+    {addId !== null && <StockWizard mode="add" productId={addId} onClose={() => setAddId(null)} />}
+  </Page>
+}
+
+const List = memo(function List({ items, units, soon, from }: { items: Item[]; units: Map<number, Unit>; soon: number; from: string }) {
+  return <ul className="rows">
+    {items.map(({ product, amount, opened, date, due }) => {
+      const unit = units.get(product.qu_id_stock)
+      const quick = Math.min(product.quick_consume_amount || 1, amount)
+      return <li className="row stock-row" key={product.id}>
+        <Link className="row-tap" to={`/stock/${product.id}`} state={{ from }}>
+          <Thumb file={product.picture_file_name} name={product.name} />
+          <span className="row-main"><b>{product.name}</b><small>{amount > 0 ? qty(amount, unit) : 'None left'}{opened > 0 && ` · ${qty(opened)} opened`}</small></span>
+          {amount > 0 && <Stamp date={date} tone={tone(date, due, soon)} />}
+        </Link>
+        <button type="button" className="row-act" disabled={quick <= 0} aria-label={`Use ${qty(quick, unit)} of ${product.name}`}
+          onClick={() => act(() => grocy.post<LogRow[]>(`/stock/products/${product.id}/consume`, consumeBody(product, quick)),
+            (rows) => ({ text: `Used ${qty(quick, unit)} of ${product.name}`, undo: undoStock(rows) }))}><Minus size={20} /></button>
+      </li>
+    })}
+  </ul>
+})

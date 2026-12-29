@@ -1,0 +1,34 @@
+.field-input { width: 100%; }
+.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.edit-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.group-title { margin: 12px 0 4px; padding-inline: 12px; font-size: .85rem; color: var(--muted); }
+.late { color: var(--bad); font-weight: 600; }
+.is-done .row-main b { text-decoration: line-through; color: var(--muted); }
+
+.recipe-grid { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.recipe-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; height: 100%; padding: 8px; color: inherit; text-decoration: none; overflow: hidden; }
+.recipe-card img, .recipe-letter { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--radius) - 4px); }
+.recipe-letter { display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); font-size: 2.5rem; font-weight: 700; }
+.have { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; }
+.have.ok { background: var(--ok-soft); color: var(--ok); }
+.have.missing { background: var(--warn-soft); color: var(--warn); }
+
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
+.day-card { margin: 12px 0; padding: 8px 12px; }
+.day-card.is-today { border: 2px solid var(--brand); }
+.day-card header { display: flex; align-items: center; gap: 8px; }
+.day-card h2 { margin: 0; font-size: 1rem; }
+.day-card .rows { box-shadow: none; border: 0; }
+.meal .row { width: 100%; }
+
+.month { padding: 8px; }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.month-grid .dow { font-size: .75rem; color: var(--muted); }
+.month-grid button { position: relative; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; }
+.month-grid button:disabled { opacity: .7; }
+.month-grid button.other { color: var(--muted); }
+.month-grid button.has { font-weight: 700; }
+.month-grid button.has::after { content: ''; position: absolute; left: calc(50% - 3px); bottom: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+.month-grid button[aria-current] { background: var(--brand-soft); }
+.agenda { scroll-margin-top: 72px; }
+.done-list summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); }
