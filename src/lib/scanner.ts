@@ -3,7 +3,7 @@ import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 
 const FORMATS: BarcodeFormat[] = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'data_matrix', 'itf']
 
-export interface Detector { detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]> }
+export interface Detector { detect(source: HTMLVideoElement): Promise<{ rawValue: string; format?: string }[]> }
 interface NativeDetector {
   new (options: { formats: string[] }): Detector
   getSupportedFormats(): Promise<string[]>

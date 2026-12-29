@@ -34,6 +34,13 @@ export default function Scan() {
   const [step, setStep] = useState<'ask' | 'link' | 'create'>('ask')
   const [recent, setRecent] = useState(history)
   const working = useRef(false)
+  // A cancelled scan may be read again after a moment; a saved one must leave the view first.
+  const [cancelled, setCancelled] = useState(false)
+  const saved = useRef(false)
+  const endScan = () => {
+    setCancelled(!saved.current)
+    saved.current = false
+  }
 
   const remember = (id: number, name: string, text: string) => {
     history = [{ key: Date.now(), id, name, text }, ...history].slice(0, 8)
@@ -87,6 +94,7 @@ export default function Scan() {
   const handle = async (value: string) => {
     const barcode = value.trim()
     if (!barcode || working.current) return
+    setCancelled(false)
     working.current = true
     setBusy(true)
     try {
@@ -117,13 +125,14 @@ export default function Scan() {
 
   const link = async (productId: number) => {
     const barcode = unknown!
+    setCancelled(false)
     setUnknown(null)
     if (await act(() => grocy.post('/objects/product_barcodes', { product_id: productId, barcode }), 'Barcode linked')) await handle(barcode)
   }
 
   return <Page title="Scan" info="scan">
     <Segments label="What should a scan do?" options={modes} value={mode} onChange={(m) => { localStorage.setItem('scanMode', m); setMode(m) }} />
-    <ScannerView onCode={handle} paused={busy || !!job || unknown !== null} />
+    <ScannerView onCode={handle} paused={busy || !!job || unknown !== null} cancelled={cancelled} />
     <form className="code-row" onSubmit={(e) => { e.preventDefault(); void handle(code); setCode('') }}>
       <input aria-label="Barcode number" placeholder="Type a barcode number" value={code} onChange={(e) => setCode(e.target.value)}
         autoFocus={matchMedia('(pointer: fine)').matches} enterKeyHint="go" autoComplete="off" />
@@ -137,8 +146,8 @@ export default function Scan() {
     </Section>}
 
     {job && <StockWizard mode={job.mode} productId={job.productId} amount={job.amount} quId={job.quId}
-      onClose={() => setJob(null)} onDone={() => remember(job.productId, job.name, { add: 'Added', use: 'Used', open: 'Opened', list: 'Put on the list', move: 'Moved', count: 'Counted' }[job.mode])} />}
-    {unknown !== null && step === 'ask' && <Sheet title="Unknown barcode" info="newBarcode" onClose={() => setUnknown(null)}>
+      onClose={() => { endScan(); setJob(null) }} onDone={() => { saved.current = true; remember(job.productId, job.name, { add: 'Added', use: 'Used', open: 'Opened', list: 'Put on the list', move: 'Moved', count: 'Counted' }[job.mode]) }} />}
+    {unknown !== null && step === 'ask' && <Sheet title="Unknown barcode" info="newBarcode" onClose={() => { setCancelled(true); setUnknown(null) }}>
       <p>Barcode <b>{unknown}</b> is not linked to a product yet.</p>
       <div className="sheet-options">
         <button type="button" className="btn primary wide" onClick={() => setStep('link')}>Link to a product I have</button>
@@ -146,6 +155,6 @@ export default function Scan() {
       </div>
     </Sheet>}
     {unknown !== null && step === 'link' && <ProductPicker title="Link to which product?" onClose={() => setStep('ask')} onPick={link} />}
-    {unknown !== null && step === 'create' && <NewProductWizard barcode={unknown} onClose={() => setUnknown(null)} onCreated={() => void handle(unknown)} />}
+    {unknown !== null && step === 'create' && <NewProductWizard barcode={unknown} onClose={() => { endScan(); setUnknown(null) }} onCreated={() => { saved.current = true; void handle(unknown) }} />}
   </Page>
 }
