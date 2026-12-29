@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { grocy, where } from '../lib/api.ts'
-import { act, active, refresh, useG, useMaster } from '../lib/data.ts'
+import { act, active, refresh, useFlag, useG, useMaster } from '../lib/data.ts'
 import { barcodeVariants } from '../lib/stock.ts'
 import type { Conversion } from '../lib/types.ts'
 import { Choice, parseNum, Switch } from './base.tsx'
@@ -25,6 +25,7 @@ async function externalName(barcode: string): Promise<string | null> {
 
 export function NewProductWizard({ name: initial, barcode, onClose, onCreated }: { name?: string; barcode?: string; onClose: () => void; onCreated: (id: number) => void }) {
   const { units, locations } = useMaster()
+  const flag = useFlag()
   const presets = useG<Presets>('/user/settings').data
   const lookup = useQuery({ queryKey: ['lookup', barcode], queryFn: () => externalName(barcode!), enabled: !!barcode && !initial, retry: false })
   const [typedName, setName] = useState<string | null>(null)
@@ -34,6 +35,7 @@ export function NewProductWizard({ name: initial, barcode, onClose, onCreated }:
   const [factor, setFactor] = useState('')
   const [pickedPlace, setPlace] = useState<number | null>(null)
   const [pickedDays, setDays] = useState<number | null>(null)
+  const [dueType, setDueType] = useState(1)
   // What already reached Grocy, so that trying again after a failure does not create it twice.
   const saved = useRef<{ id?: number; barcode?: boolean }>({})
 
@@ -52,7 +54,7 @@ export function NewProductWizard({ name: initial, barcode, onClose, onCreated }:
     const group = Number(presets?.product_presets_product_group_id)
     const body = {
       name: name.trim(), location_id: place, qu_id_stock: stockUnit, qu_id_purchase: purchaseUnit, qu_id_consume: stockUnit, qu_id_price: stockUnit,
-      default_best_before_days: days,
+      default_best_before_days: days, due_type: days === -1 ? 1 : dueType,
     }
     const ok = await act(async () => {
       const done = saved.current
@@ -100,5 +102,10 @@ export function NewProductWizard({ name: initial, barcode, onClose, onCreated }:
     { title: 'How long does it usually last?', info: 'defaultDays', ok: ready, body:
       <Choice label="Usual shelf life" value={days} onChange={setDays}
         options={shelfLife.some((o) => o.value === days) ? shelfLife : [...shelfLife, { value: days, label: `${days} days` }]} /> },
+    { title: 'What kind of date is on it?', info: 'dueType', hide: days === -1 || !flag('STOCK_BEST_BEFORE_DATE_TRACKING'), body:
+      <Choice label="Kind of date" value={dueType} onChange={setDueType} options={[
+        { value: 1, label: 'Best before', hint: 'About quality. Often still fine after it.' },
+        { value: 2, label: 'Expiration date', hint: 'About safety. Do not eat it after it.' },
+      ]} /> },
   ]} />
 }
