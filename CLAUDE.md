@@ -26,6 +26,7 @@ Run one test file with `npx vitest run tests/stock.test.ts`.
 
 - **Delegate code.** Cheaper subagents write the code. The main agent plans, briefs, reviews and tests, and makes
   sure the result does not stray from the idea.
+- **Always make a new branch** for a new feature or change. Never commit changes straight to `main`.
 - **Wizards for everyday actions**, never a long scrolling form. Only master data editing may be one long form.
 - **Dates must be easy to pick.** Always use `DateField`, which opens full screen and centred.
 - **Mobile first and easy**, with "i" buttons (`<Info topic>`) that explain things.
