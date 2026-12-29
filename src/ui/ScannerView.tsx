@@ -1,19 +1,20 @@
 import { Flashlight, FlashlightOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { cameraMessage, getDetector } from '../lib/scanner.ts'
+import { readCode, type Seen } from '../lib/scanRepeat.ts'
+import { readerBarcode } from '../lib/stock.ts'
 import '../stock.css'
 
-const REPEAT = 2500
 // Pausing for a moment (a lookup) keeps the camera; a form that stays open for a while releases it.
 const PAUSE_RELEASE = 5_000
 // Nothing in view for this long usually means the package is not coming; the camera stops to save battery.
 const IDLE_RELEASE = 60_000
 
 /** Camera preview that reports barcodes. The camera is off whenever this is not on screen. */
-export function ScannerView({ onCode, paused }: { onCode: (code: string) => void; paused?: boolean }) {
+export function ScannerView({ onCode, paused, cancelled }: { onCode: (code: string) => void; paused?: boolean; cancelled?: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
-  const latest = useRef({ onCode, paused })
-  const seen = useRef({ code: '', at: 0 })
+  const latest = useRef({ onCode, paused, cancelled })
+  const seen = useRef<Seen>({ code: '', at: 0 })
   const [visible, setVisible] = useState(!document.hidden)
   const [pauseOff, setPauseOff] = useState(false)
   const [idleOff, setIdleOff] = useState(false)
@@ -26,7 +27,7 @@ export function ScannerView({ onCode, paused }: { onCode: (code: string) => void
   useEffect(() => {
     // Coming back from a form, the same package is probably still in view.
     if (latest.current.paused && !paused) seen.current.at = Date.now()
-    latest.current = { onCode, paused }
+    latest.current = { onCode, paused, cancelled }
   })
   useEffect(() => {
     const change = () => {
@@ -74,12 +75,13 @@ export function ScannerView({ onCode, paused }: { onCode: (code: string) => void
           setIdleOff(true)
           return
         } else if (el.readyState >= 2) {
-          const code = (await detector.detect(el).catch(() => []))[0]?.rawValue
+          const hit = (await detector.detect(el).catch(() => []))[0]
+          const code = hit && readerBarcode(hit.rawValue, hit.format)
           if (code) lastFound = Date.now()
           if (code && !stopped && !latest.current.paused) {
-            const repeat = code === seen.current.code && Date.now() - seen.current.at < REPEAT
-            seen.current = { code, at: Date.now() }
-            if (!repeat) {
+            const read = readCode(seen.current, code, Date.now(), latest.current.cancelled ?? false)
+            seen.current = read.seen
+            if (read.accept) {
               navigator.vibrate?.(60)
               latest.current.onCode(code)
             }

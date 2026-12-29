@@ -33,10 +33,78 @@ export function consumeBody(p: Tare, amount: number, opts: { spoiled?: boolean; 
   }
 }
 
-/** A UPC-A code is 12 digits, but some readers report it as 13 with a leading zero. */
+const upcACheck = (eleven: string) => {
+  let odd = 0
+  let even = 0
+  for (let i = 0; i < 11; i++) {
+    if (i % 2 === 0) odd += Number(eleven[i])
+    else even += Number(eleven[i])
+  }
+  return String((10 - ((odd * 3 + even) % 10)) % 10)
+}
+
+/** A small UPC-E code printed on the package expands to a 12 digit UPC-A code. Null when the code is not UPC-E. */
+export function expandUpcE(code: string): string | null {
+  if (!/^[01]\d{7}$/.test(code)) return null
+  const [n, a, b, c, d, e, f, g] = code
+  const body = f <= '2' ? `${a}${b}${f}0000${c}${d}${e}`
+    : f === '3' ? `${a}${b}${c}00000${d}${e}`
+      : f === '4' ? `${a}${b}${c}${d}00000${e}`
+        : `${a}${b}${c}${d}${e}0000${f}`
+  const twelve = `${n}${body}${g}`
+  return upcACheck(twelve.slice(0, 11)) === g ? twelve : null
+}
+
+/**
+ * Every eight digit form that stands for a 12 digit UPC-A code. Usually one; a few codes can be printed two ways,
+ * and a lookup must try them all. Empty when UPC-E cannot represent the code.
+ */
+export function upcEForms(twelve: string): string[] {
+  if (!/^[01]\d{11}$/.test(twelve) || upcACheck(twelve.slice(0, 11)) !== twelve[11]) return []
+  const [n, a1, a2, a3, a4, a5, b1, b2, b3, b4, b5, g] = twelve
+  const forms: string[] = []
+  if (a4 === '0' && a5 === '0' && b1 === '0' && b2 === '0' && a3 <= '2') forms.push(`${n}${a1}${a2}${b3}${b4}${b5}${a3}${g}`)
+  if (a4 === '0' && a5 === '0' && b1 === '0' && b2 === '0' && b3 === '0') forms.push(`${n}${a1}${a2}${a3}${b4}${b5}3${g}`)
+  if (a5 === '0' && b1 === '0' && b2 === '0' && b3 === '0' && b4 === '0') forms.push(`${n}${a1}${a2}${a3}${a4}${b5}4${g}`)
+  if (b1 === '0' && b2 === '0' && b3 === '0' && b4 === '0' && b5 >= '5') forms.push(`${n}${a1}${a2}${a3}${a4}${a5}${b5}${g}`)
+  return forms
+}
+
+/** The first printed eight digit form of a 12 digit UPC-A code, or null. */
+export const compressUpcA = (twelve: string): string | null => upcEForms(twelve)[0] ?? null
+
+/** Some readers report a small UPC-E code expanded to 12 or 13 digits, but the package prints the eight digits. */
+export function readerBarcode(value: string, format?: string): string {
+  if (format !== 'upc_e') return value
+  const twelve = value.length === 13 && value.startsWith('0') ? value.slice(1) : value
+  return compressUpcA(twelve) ?? value
+}
+
+/**
+ * Codes to try in Grocy, most likely first. A UPC-A code is 12 digits, but some readers report it with a leading
+ * zero, and a UPC-E code is printed in 8. Grocy may hold any of these forms.
+ */
 export function barcodeVariants(code: string): string[] {
-  if (/^\d{12}$/.test(code)) return [code, `0${code}`]
-  return /^0\d{12}$/.test(code) ? [code, code.slice(1)] : [code]
+  const out = [code]
+  const add = (c: string | null) => {
+    if (c && !out.includes(c)) out.push(c)
+  }
+  if (/^\d{8}$/.test(code)) {
+    const twelve = expandUpcE(code)
+    if (twelve) {
+      add(twelve)
+      add(`0${twelve}`)
+      upcEForms(twelve).forEach(add)
+    }
+    return out
+  }
+  if (/^\d{12}$/.test(code) || /^0\d{12}$/.test(code)) {
+    const twelve = code.length === 12 ? code : code.slice(1)
+    add(twelve)
+    add(`0${twelve}`)
+    upcEForms(twelve).forEach(add)
+  }
+  return out
 }
 /** The form printed on the package, which is what gets saved. */
 export const printedBarcode = (code: string) => (/^0\d{12}$/.test(code) ? code.slice(1) : code)

@@ -147,7 +147,7 @@ decodes four times a second. It is released when the page is hidden, when a form
 seconds, and after 60 seconds without a barcode. "Scan again" starts it. A short pause, such as a lookup, keeps
 it on. The scan page looks the code up in Grocy, tries both the 12 and
 13 digit forms of a UPC-A code, then opens a stock wizard. With Quick scan on, it saves at once unless something
-must be asked. Unknown codes can be linked to a product or used to create one.
+must be asked. Unknown codes can be linked to a product or used to create one. Small UPC-E codes are saved as the eight digits printed on the package. Some readers report them expanded to 12 or 13 digits, so `barcodeVariants()` in `lib/stock.ts` expands or compresses a code and Grocy is asked for each form. A cancelled scan can be read again after 2.5 seconds if the code is still in view; a saved one must leave the view first (`lib/scanRepeat.ts`).
 
 ## Security
 
