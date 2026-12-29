@@ -193,7 +193,8 @@ Known limits:
 | --- | --- |
 | `server.http.test.ts` | The real server process against a fake Grocy: sessions, headers, key handling, limits |
 | `server.test.ts` | Allowlist, sign-in limiter, reminder text and timing |
-| `stock.test.ts`, `mealNeeds.test.ts` | Dates, amounts, prices, barcodes and shopping needs |
+| `stock.test.ts`, `mealNeeds.test.ts` | Default dates, amounts, prices, barcodes and shopping needs |
+| `dates.test.ts` | Month clamping and the zoomed-out calendar |
 | `tick.test.ts` | Offline ticking, retries and restarts |
 | `build.test.ts` | The service worker lists only files that exist |
 

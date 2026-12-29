@@ -32,6 +32,8 @@ const month = fmt({ month: 'long', year: 'numeric' })
 export const formatDate = (d: string) => isNever(d) ? 'Never' : (d.slice(0, 4) === today().slice(0, 4) ? short : full).format(utc(d))
 export const formatDay = (d: string) => week.format(utc(d))
 export const formatMonth = (d: string) => month.format(utc(d))
+const shortMonth = fmt({ month: 'short' })
+export const formatShortMonth = (d: string) => shortMonth.format(utc(d))
 
 export function relative(d: string | null | undefined): string {
   if (!d) return 'No date'
@@ -51,6 +53,21 @@ export function monthGrid(d: string, weekStart: number): string[] {
   const shift = (new Date(utc(first)).getUTCDay() - weekStart + 7) % 7
   return Array.from({ length: 42 }, (_, i) => addDays(first, i - shift))
 }
+/** First year of the decade (span 10) or century (span 100) containing `d`. */
+export const startYear = (d: string, span: number) => Math.floor(Number(d.slice(0, 4)) / span) * span
+export const formatYears = (d: string, span: number) => `${startYear(d, span)} – ${startYear(d, span) + span - 1}`
+
+/** How far the calendar is zoomed out, named after what there is to choose. */
+export type Zoom = 'months' | 'years' | 'decades'
+/** One date in each month of d's year, year of its decade, or decade of its century. */
+export function zoomCells(d: string, zoom: Zoom): string[] {
+  const [count, step, at] = zoom === 'months' ? [12, 1, Number(d.slice(5, 7)) - 1]
+    : zoom === 'years' ? [10, 12, Number(d.slice(0, 4)) - startYear(d, 10)]
+      : [10, 120, (startYear(d, 10) - startYear(d, 100)) / 10]
+  return Array.from({ length: count }, (_, i) => addMonths(d, (i - at) * step))
+}
+/** Equal for two dates that fall in the same cell of a zoomed-out calendar. */
+export const zoomKey = (d: string, zoom: Zoom) => zoom === 'months' ? d.slice(0, 7) : zoom === 'years' ? d.slice(0, 4) : String(startYear(d, 10))
 export function firstWeekday(): number {
   try {
     const l = new Intl.Locale(navigator.language) as Intl.Locale & { getWeekInfo?(): { firstDay: number }; weekInfo?: { firstDay: number } }
