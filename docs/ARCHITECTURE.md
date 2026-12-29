@@ -111,9 +111,15 @@ and stores into lookup maps.
 
 ### Staying current without reloading
 
-Grocy offers a tiny "last changed" value. `useLiveSync()` asks for it every 15 seconds, and only when it moves are
-the queries marked stale, so open screens refetch what they show. A change made elsewhere therefore appears
-within about 15 seconds, at the cost of one very small request per check.
+Grocy offers a tiny "last changed" value. `useLiveSync()` asks for it through a chained timer, so two checks never
+overlap, and only when it moves are the queries marked stale, so open screens refetch what they show. It is kept
+outside the query cache, so a check that finds nothing new does not rewrite the copy saved on the device.
+
+Checks run only while the page is visible and online. The delay before the next one comes from `nextPollDelay()`
+in `lib/pace.ts`, which receives the time since anyone last touched the app or the data last changed. It waits 15
+seconds while that time is under a minute, 30 seconds up to five minutes, and a minute after that. A touch after
+a pause checks at once if the last check is more than 15 seconds old. Becoming visible or coming back online also
+checks at once.
 
 ### Changing data
 
@@ -136,7 +142,10 @@ makes the whole service worker fail to install. `tests/build.test.ts` guards it.
 ### Scanning
 
 `lib/scanner.ts` uses the browser's own barcode reader when it supports EAN-13, and otherwise loads ZXing
-(WebAssembly) from this server, never from a CDN. The scan page looks the code up in Grocy, tries both the 12 and
+(WebAssembly) from this server, never from a CDN. The camera asks for 1920×1080 at up to 15 frames a second and
+decodes four times a second. It is released when the page is hidden, when a form keeps the scanner paused for 5
+seconds, and after 60 seconds without a barcode. "Scan again" starts it. A short pause, such as a lookup, keeps
+it on. The scan page looks the code up in Grocy, tries both the 12 and
 13 digit forms of a UPC-A code, then opens a stock wizard. With Quick scan on, it saves at once unless something
 must be asked. Unknown codes can be linked to a product or used to create one.
 
@@ -183,7 +192,8 @@ Known limits:
 | --- | --- | --- |
 | Proxy Grocy's API instead of designing a new one | Little server code, and Grocy's documentation applies | The app must know Grocy's quirks |
 | Allowlist, not blocklist | New Grocy endpoints are closed by default | Each new call needs a line in `allowlist.ts` |
-| Poll a "last changed" value | Grocy has no change events | Up to 15 seconds of delay |
+| Poll a "last changed" value, outside the query cache | Grocy has no change events. Polling through the cache wrote the whole saved copy to the device on every check. | Up to 15 seconds of delay while in use, and up to a minute on a screen left idle for some time. `lib/pace.ts` sets the steps. |
+| Release the camera when idle or paused | A running camera drains the battery, and it is only needed while someone is scanning | A scanner that has gone idle needs one tap to restart |
 | One JSON file for state | A handful of devices do not need a database | A single server process |
 | Hand-written CSS | Small, no framework, works with the strict policy | Shared classes need discipline |
 

@@ -1,9 +1,10 @@
 import { MutationCache, onlineManager, QueryCache, QueryClient, useMutation, useQuery, type Mutation } from '@tanstack/react-query'
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import { del, get, set } from 'idb-keyval'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import { ApiError, grocy, request, where } from './api.ts'
 import { toast } from '../ui/toast.ts'
+import { nextPollDelay } from './pace.ts'
 import type { AppConfig, Conversion, Location, LogRow, Named, Product, ShoppingItem, Unit } from './types.ts'
 
 const WEEK = 7 * 86_400_000
@@ -123,18 +124,79 @@ export function useConversions(ids: number[]) {
   }), [data])
 }
 
-/** Grocy exposes a tiny "last change" value. Watching it keeps every open screen current. */
+/**
+ * Grocy exposes a tiny "last change" value. Watching it keeps every open screen current.
+ * Kept out of the query cache on purpose: a poll that stores nothing new must not rewrite the saved cache.
+ */
 export function useLiveSync() {
-  const { data } = useQuery({
-    queryKey: ['changed'], queryFn: () => grocy.get<{ changed_time: string }>('/system/db-changed-time'),
-    refetchInterval: 15_000, staleTime: 0, gcTime: 0, retry: false,
-  })
-  const last = useRef<string>(undefined)
   useEffect(() => {
-    if (!data) return
-    if (last.current && last.current !== data.changed_time) refresh()
-    last.current = data.changed_time
-  }, [data])
+    let last: string | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let busy = false
+    let stopped = false
+    let lastCheck = 0
+    let lastActivity = Date.now()
+
+    const usable = () => !document.hidden && navigator.onLine !== false
+
+    const schedule = () => {
+      clearTimeout(timer)
+      if (stopped || !usable()) return
+      timer = setTimeout(() => void check(), nextPollDelay(Date.now() - lastActivity))
+    }
+
+    const check = async () => {
+      clearTimeout(timer)
+      if (stopped || busy || !usable()) return
+      busy = true
+      lastCheck = Date.now()
+      try {
+        const { changed_time } = await grocy.get<{ changed_time: string }>('/system/db-changed-time')
+        if (stopped) return
+        if (last !== undefined && last !== changed_time) {
+          lastActivity = Date.now()
+          refresh()
+        }
+        last = changed_time
+      } catch {
+        // Ignored: the next check asks again.
+      } finally {
+        busy = false
+      }
+      schedule()
+    }
+
+    // Someone using the app is the cue to check soon, but a check that is recent enough can wait for the timer.
+    const touch = () => {
+      lastActivity = Date.now()
+      if (Date.now() - lastCheck > 15_000) void check()
+    }
+    const visibility = () => {
+      if (document.hidden) {
+        clearTimeout(timer)
+        return
+      }
+      lastActivity = Date.now()
+      void check()
+    }
+    const online = () => void check()
+    const passive = { passive: true }
+
+    window.addEventListener('pointerdown', touch, passive)
+    window.addEventListener('keydown', touch, passive)
+    window.addEventListener('online', online)
+    document.addEventListener('visibilitychange', visibility)
+    void check()
+
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      window.removeEventListener('pointerdown', touch)
+      window.removeEventListener('keydown', touch)
+      window.removeEventListener('online', online)
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [])
 }
 
 // ---- Changing ---------------------------------------------------------
