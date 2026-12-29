@@ -82,6 +82,12 @@ add `_FILE` to the name.
 - The offline copy of your data is removed from a device when it signs out. The service worker never stores API responses.
 - The container runs without root, with a read-only file system and no extra privileges.
 
+## More documentation
+
+- [Architecture](docs/ARCHITECTURE.md): how it is built, and why
+- [Design](docs/DESIGN.md): how it should look and behave
+- [CLAUDE.md](CLAUDE.md): working rules for Claude Code
+
 ## Still done in classic Grocy
 
 User accounts and permissions, API keys, custom fields, label and thermal printing, uploading manuals
