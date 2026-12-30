@@ -8,7 +8,7 @@ const topics = {
   entries: { title: 'What is on the shelf', body: ['Each purchase is kept separately, because each has its own date, place and price.', 'Tap one to fix its details, or to use exactly that one.'] },
   amount: { title: 'Amount', body: ['Pick the unit first if the product has several, for example packs and pieces. The app converts for you.', 'You can type decimals such as 0.5.'] },
   dueDate: { title: 'Date on the package', body: ['Tap the date to open a large calendar, or use a shortcut such as “1 year”.', 'Pick “Never” for things like salt or dish soap.'] },
-  place: { title: 'Place', body: ['Where you keep it. If you choose a freezer, Grocy can extend the date using the product’s freezer setting.'] },
+  place: { title: 'Place', body: ['Where you keep it. If you choose a freezer, Grocy can extend the date using the product’s freezer setting.', 'Missing one? Tap “New place” to add it here. A place that is hidden under Manage is not added twice.'] },
   price: { title: 'Price and store', body: ['Optional. Enter what you paid in total and the app works out the price per unit.', 'This feeds the price history and the spending page.'] },
   spoiled: { title: 'Thrown away', body: ['Turn this on when the food went bad and was not eaten. Grocy uses it to work out how often a product spoils.'] },
   whichOne: { title: 'Which one', body: ['Normally the one with the earliest date is used first. Choose a specific one if you took another from the shelf.'] },

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { grocy, where } from '../lib/api.ts'
 import { act, active, refresh, useFlag, useG, useMaster } from '../lib/data.ts'
+import { matchPlace } from '../lib/places.ts'
 import { barcodeVariants } from '../lib/stock.ts'
 import type { Conversion } from '../lib/types.ts'
 import { Choice, parseNum, Switch } from './base.tsx'
@@ -38,6 +39,34 @@ export function NewProductWizard({ name: initial, barcode, onClose, onCreated }:
   const [dueType, setDueType] = useState(1)
   // What already reached Grocy, so that trying again after a failure does not create it twice.
   const saved = useRef<{ id?: number; barcode?: boolean }>({})
+  // A place can be added without leaving this step. The typed name stays if saving fails.
+  const [addingPlace, setAddingPlace] = useState(false)
+  const [newPlace, setNewPlace] = useState('')
+  const [newFreezer, setNewFreezer] = useState(false)
+  const [placeNote, setPlaceNote] = useState('')
+  const placeSaving = useRef(false)
+  const closeNewPlace = () => { setAddingPlace(false); setNewPlace(''); setNewFreezer(false); setPlaceNote('') }
+  const addPlace = async () => {
+    if (placeSaving.current) return
+    const typed = newPlace.trim()
+    if (!typed) return
+    const found = matchPlace(typed, [...locations.values()])
+    if (found.kind === 'hidden') return setPlaceNote(`${typed} is hidden. Show it again under Manage, Places, then choose it here.`)
+    if (found.kind === 'active') {
+      setPlace(found.id)
+      return closeNewPlace()
+    }
+    placeSaving.current = true
+    let id = 0
+    const ok = await act(async () => {
+      id = Number((await grocy.post<{ created_object_id: string }>('/objects/locations', { name: typed, is_freezer: newFreezer ? 1 : 0, active: 1 })).created_object_id)
+    }, `Added place ${typed}`)
+    placeSaving.current = false
+    if (ok) {
+      setPlace(id)
+      closeNewPlace()
+    }
+  }
 
   const unitList = active(units)
   const placeList = active(locations)
@@ -96,9 +125,24 @@ export function NewProductWizard({ name: initial, barcode, onClose, onCreated }:
           <input inputMode="decimal" value={factor} onChange={(e) => setFactor(e.target.value)} autoComplete="off" /></label>}
       </>}
     </> },
-    { title: 'Where do you usually keep it?', info: 'place', ok: place != null, body: placeList.length
-      ? <Choice label="Place" value={place} onChange={setPlace} options={placeList.map((l) => ({ value: l.id, label: l.name }))} />
-      : <p>Add a place first, under More, Manage.</p> },
+    // Next waits while the form is open, so a half-typed name is not dropped without a word.
+    { title: 'Where do you usually keep it?', info: 'place', ok: place != null && !addingPlace, body: <>
+      {placeList.length
+        ? <Choice label="Place" value={place} onChange={setPlace} options={placeList.map((l) => ({ value: l.id, label: l.name }))} />
+        : <p>You have no places yet.</p>}
+      {addingPlace
+        ? <div className="stack">
+          <div className="field"><label htmlFor="new-place-name">Name of the place</label>
+            <input id="new-place-name" value={newPlace} autoFocus autoComplete="off" onChange={(e) => { setNewPlace(e.target.value); setPlaceNote('') }}
+              // Enter adds the place. Without this the wizard's form would take it as Next.
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addPlace() } }} /></div>
+          <Switch checked={newFreezer} onChange={setNewFreezer} label="This is a freezer" info="place" />
+          {placeNote && <p className="form-error" role="alert">{placeNote}</p>}
+          <button type="button" className="btn primary wide" onClick={() => void addPlace()} disabled={!newPlace.trim()}>Add place</button>
+          <button type="button" className="btn wide" onClick={closeNewPlace}>Cancel</button>
+        </div>
+        : <button type="button" className="btn wide" onClick={() => setAddingPlace(true)}>New place</button>}
+    </> },
     { title: 'How long does it usually last?', info: 'defaultDays', ok: ready, body:
       <Choice label="Usual shelf life" value={days} onChange={setDays}
         options={shelfLife.some((o) => o.value === days) ? shelfLife : [...shelfLife, { value: days, label: `${days} days` }]} /> },
