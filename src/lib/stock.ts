@@ -1,5 +1,5 @@
 import { addDays, addMonths, NEVER } from './dates.ts'
-import type { LogRow, Product } from './types.ts'
+import type { LogRow, Product, StockLocation } from './types.ts'
 
 export const round = (n: number) => Math.round(n * 10_000) / 10_000
 
@@ -49,6 +49,26 @@ export function deleteTargets<T extends StockLine>(rows: T[], id: number): T[] {
   return rows
     .filter((r) => r.amount > 0 && (r.product.id === id || r.product.parent_product_id === id))
     .sort((a, b) => Number(b.product.id === id) - Number(a.product.id === id))
+}
+
+/**
+ * Grocy's /stock leaves a product out once nothing is left, so used-up products are the active ones it does not list.
+ * A parent whose sub products hold stock is listed, so it is not used up.
+ */
+export function usedUp<T extends Pick<Product, 'id' | 'active'>>(products: Iterable<T>, stock: { product_id: number }[]): T[] {
+  const inStock = new Set(stock.map((r) => r.product_id))
+  return [...products].filter((p) => p.active !== 0 && !inStock.has(p.id))
+}
+
+/**
+ * Whether a product is in a place. Its stock counts wherever it is, and so does its sub products' stock, since the
+ * parent is what the list shows. A product with no stock anywhere is filed under its usual place, and so is any
+ * product while the locations have not loaded.
+ */
+export function inPlace(product: Pick<Product, 'id' | 'location_id'>, subIds: number[], place: number, stock: StockLocation[] | undefined): boolean {
+  const own = stock?.filter((r) => r.product_id === product.id || subIds.includes(r.product_id)) ?? []
+  if (!own.length) return product.location_id === place
+  return own.some((r) => r.location_id === place)
 }
 
 const upcACheck = (eleven: string) => {

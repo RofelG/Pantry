@@ -1,9 +1,42 @@
 import { describe, expect, it } from 'vitest'
 import { NEVER } from '../src/lib/dates.ts'
-import { addAmount, barcodeVariants, consumeBody, countAmount, defaultDueDate, deleteBody, deleteTargets, describeLog, periodRange, printedBarcode, snap, spendTotals, unitPrice } from '../src/lib/stock.ts'
+import { addAmount, barcodeVariants, consumeBody, countAmount, defaultDueDate, deleteBody, deleteTargets, describeLog, inPlace, periodRange, printedBarcode, snap, spendTotals, unitPrice, usedUp } from '../src/lib/stock.ts'
 
 const jar = { enable_tare_weight_handling: 1 as const, tare_weight: 200 }
 const box = { enable_tare_weight_handling: 0 as const, tare_weight: 0 }
+
+describe('used up products', () => {
+  const products = [{ id: 1, active: 1 as const }, { id: 2, active: 1 as const }, { id: 3, active: 0 as const }, { id: 4 }]
+  it('are the active products that /stock does not list', () => {
+    expect(usedUp(products, [{ product_id: 2 }])).toEqual([{ id: 1, active: 1 }, { id: 4 }])
+  })
+  it('lists nothing when every product is in stock', () => {
+    expect(usedUp(products, [{ product_id: 1 }, { product_id: 2 }, { product_id: 4 }])).toEqual([])
+  })
+})
+
+describe('place of a product', () => {
+  const milk = { id: 10, location_id: 1 }
+  const stock = [
+    { id: 0, product_id: 10, location_id: 2, location_name: 'Freezer' },
+    { id: 0, product_id: 11, location_id: 3, location_name: 'Pantry' },
+  ]
+  it('follows where the stock is, not the usual place', () => {
+    expect(inPlace(milk, [], 2, stock)).toBe(true)
+    expect(inPlace(milk, [], 1, stock)).toBe(false)
+  })
+  it('counts the stock of sub products for the parent', () => {
+    expect(inPlace(milk, [11], 3, stock)).toBe(true)
+  })
+  it('falls back to the usual place with no stock anywhere', () => {
+    expect(inPlace({ id: 12, location_id: 4 }, [], 4, stock)).toBe(true)
+    expect(inPlace({ id: 12, location_id: 4 }, [], 2, stock)).toBe(false)
+  })
+  it('falls back to the usual place until the locations load', () => {
+    expect(inPlace(milk, [], 1, undefined)).toBe(true)
+    expect(inPlace(milk, [], 2, undefined)).toBe(false)
+  })
+})
 
 describe('default date', () => {
   const p = { default_best_before_days: 7, default_best_before_days_after_freezing: 90 }

@@ -182,6 +182,8 @@ Known limits:
 
 - "Never expires" is the date `2999-12-31`.
 - Deleting all stock is a stock count to zero (`/stock/products/{id}/inventory`, `new_amount` 0, or the tare weight for a weighed product). Grocy books it as a correction, so it is not counted as used or spoiled. Grocy refuses to set a parent to zero while its sub products hold stock, so each product with its own stock is emptied separately (`deleteTargets()` in `lib/stock.ts`), and one Undo reverses them all.
+- `/stock` leaves out a product once nothing is left, so "Out of stock" is found by comparing with the active products (`usedUp()` in `lib/stock.ts`).
+- Grocy's recipe shopping endpoint always uses the first list, so Pantry works out the needs itself (`lib/shopFor.ts`) and adds each one to the chosen list.
 - `due_type` 1 is "best before" (quality) and 2 is "expires on" (safety).
 - Prices and stock amounts are per stock unit. Units are converted before sending.
 - Weighed products expect the scale reading, including the container and, when adding, what is already there.

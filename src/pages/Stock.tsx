@@ -2,10 +2,10 @@ import { Plus, Trash2 } from 'lucide-react'
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { grocy } from '../lib/api.ts'
-import { act, active, qty, undoStock, useG, useMaster, useSoonDays } from '../lib/data.ts'
+import { act, active, qty, undoStock, useG, useMaster, useObjects, useSoonDays } from '../lib/data.ts'
 import { directionLock, dragOffset, labelAtEdge, REVEAL, restOffset, snapTo, type Rest } from '../lib/swipe.ts'
-import { consumeBody, deleteBody, deleteTargets } from '../lib/stock.ts'
-import type { LogRow, Product, StockRow, Unit, Volatile } from '../lib/types.ts'
+import { consumeBody, deleteBody, deleteTargets, inPlace, usedUp } from '../lib/stock.ts'
+import type { LogRow, Product, StockLocation, StockRow, Unit, Volatile } from '../lib/types.ts'
 import { tone } from '../lib/urgency.ts'
 import { Confirm, Empty, Loaded, Page, Sheet, Stamp, Thumb } from '../ui/base.tsx'
 import { matches, ProductSearch, SearchBox } from '../ui/pickers.tsx'
@@ -15,7 +15,7 @@ import '../stock.css'
 
 const filters = [
   { value: '', label: 'All' }, { value: 'soon', label: 'Use soon' }, { value: 'past', label: 'Past date' },
-  { value: 'low', label: 'Running low' }, { value: 'opened', label: 'Opened' },
+  { value: 'low', label: 'Running low' }, { value: 'opened', label: 'Opened' }, { value: 'out', label: 'Out of stock' },
 ] as const
 const sorts = { name: 'Name', date: 'Date', amount: 'Amount' }
 type Sort = keyof typeof sorts
@@ -24,7 +24,8 @@ type Item = { product: Product; amount: number; opened: number; date: string | n
 export default function Stock() {
   const stock = useG<StockRow[]>('/stock')
   const volatile = useG<Volatile>('/stock/volatile')
-  const { groups, locations, units } = useMaster()
+  const { groups, locations, units, products } = useMaster()
+  const places = useObjects<StockLocation>('stock_current_locations').data
   const soon = useSoonDays()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
@@ -50,22 +51,33 @@ export default function Stock() {
     return p
   }, { replace: true })
 
+  // Sub products of each parent, so a parent's place can follow the stock of its sub products.
+  const subs = useMemo(() => {
+    const m = new Map<number, number[]>()
+    for (const p of products.values()) if (p.parent_product_id) m.set(p.parent_product_id, [...m.get(p.parent_product_id) ?? [], p.id])
+    return m
+  }, [products])
+
   const items = useMemo(() => {
     const v = volatile.data
     const only = filter === 'soon' ? v?.due_products : filter === 'past' ? [...v?.overdue_products ?? [], ...v?.expired_products ?? []] : undefined
     const ids = filter === 'low' ? new Set(v?.missing_products.map((m) => m.id)) : only && new Set(only.map((r) => r.product_id))
-    const all: Item[] = (stock.data ?? []).map((r) => ({ product: r.product, amount: r.amount_aggregated, opened: r.amount_opened, date: r.best_before_date, due: r.due_type }))
+    const held: Item[] = (stock.data ?? []).map((r) => ({ product: r.product, amount: r.amount_aggregated, opened: r.amount_opened, date: r.best_before_date, due: r.due_type }))
+    // Grocy leaves a used-up product out of /stock, so it is only listed when asked for by name or by the Out of stock filter.
+    const gone = stock.data && (filter === 'out' || (search && !filter))
+      ? usedUp(products.values(), stock.data).map((p): Item => ({ product: p, amount: 0, opened: 0, date: null, due: p.due_type })) : []
+    const all: Item[] = filter === 'out' ? gone : [...held, ...gone]
     if (filter === 'low') {
       const have = new Set(all.map((i) => i.product.id))
       for (const m of v?.missing_products ?? []) if (!have.has(m.id)) all.push({ product: m.product, amount: 0, opened: 0, date: null, due: m.product.due_type })
     }
     return all
       .filter((i) => (!ids || ids.has(i.product.id)) && (filter !== 'opened' || i.opened > 0)
-        && (!place || i.product.location_id === place) && (!group || i.product.product_group_id === group)
+        && (!place || inPlace(i.product, subs.get(i.product.id) ?? [], place, places)) && (!group || i.product.product_group_id === group)
         && (search ? matches(i.product.name, search) : filter || !i.product.hide_on_stock_overview))
       .sort((a, b) => (sort === 'date' ? (a.date ?? '9999').localeCompare(b.date ?? '9999') : sort === 'amount' ? a.amount - b.amount : 0)
         || a.product.name.localeCompare(b.product.name))
-  }, [stock.data, volatile.data, filter, place, group, search, sort])
+  }, [stock.data, volatile.data, products, subs, places, filter, place, group, search, sort])
 
   const add = (id: number) => { setAdding(false); setAddId(id) }
   const create = (name: string) => { setAdding(false); setCreating(name) }
@@ -77,7 +89,7 @@ export default function Stock() {
       {filters.map((f) => <button type="button" className="chip" key={f.value} aria-pressed={f.value === filter} onClick={() => set('f', f.value)}>{f.label}</button>)}
     </div>
     <div className="filter-row">
-      <select aria-label="Usual place" value={place || ''} onChange={(e) => set('place', e.target.value)}>
+      <select aria-label="Place" value={place || ''} onChange={(e) => set('place', e.target.value)}>
         <option value="">Any place</option>{active(locations).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
       <select aria-label="Product group" value={group || ''} onChange={(e) => set('group', e.target.value)}>

@@ -16,6 +16,8 @@ export interface StockRow {
   product_id: number; amount: number; amount_aggregated: number; amount_opened: number; value: number
   best_before_date: string | null; due_type: 1 | 2; product: Product
 }
+/** Grocy's stock_current_locations view. Its id is a dummy, so it is not a real key. */
+export interface StockLocation { id: number; product_id: number; location_id: number; location_name: string }
 export interface Volatile {
   due_products: StockRow[]; overdue_products: StockRow[]; expired_products: StockRow[]
   missing_products: { id: number; name: string; amount_missing: number; is_partly_in_stock: Bit; product: Product }[]

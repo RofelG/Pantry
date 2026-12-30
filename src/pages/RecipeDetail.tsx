@@ -1,8 +1,10 @@
 import { Check, ChefHat, Copy, Pencil, Plus, ShoppingCart, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { grocy, pictureUrl, where } from '../lib/api.ts'
-import { act, qty, useConversions, useG, useMaster, useMoney, useObjects } from '../lib/data.ts'
+import { act, qty, useConversions, useG, useMaster, useMoney, useObjects, useShoppingListId } from '../lib/data.ts'
+import type { MealNeedsInput } from '../lib/mealNeeds.ts'
+import { shopFor } from '../lib/shopFor.ts'
 import type { Fulfillment, Recipe, RecipePos, RecipePosResolved } from '../lib/types.ts'
 import { Confirm, Empty, Loaded, Page, parseNum, Section, Sheet, Stepper } from '../ui/base.tsx'
 import { Html, RichText } from '../ui/EntityForm.tsx'
@@ -33,7 +35,22 @@ function Detail({ recipe }: { recipe: Recipe }) {
   const [details, setDetails] = useState(false)
   const [instructions, setInstructions] = useState<string>()
   const [draft, setDraft] = useState<string>()
+  const listId = useShoppingListId()
+  const shopping = useRef(false)
   const pending = draft !== undefined && parseNum(draft) !== recipe.desired_servings
+
+  // A second tap while the first is still running must not add the items twice.
+  const shopMissing = () => {
+    if (shopping.current) return Promise.resolve()
+    shopping.current = true
+    return act(async () => shopFor({
+      listId,
+      rows: await grocy.get<MealNeedsInput['rows']>(`/objects/recipes_pos_resolved${where(`recipe_id=${id}`)}`),
+      products: [],
+      stockUnit: (p) => products.get(p)?.qu_id_stock,
+    }), (added) => ({ text: added ? 'Missing ingredients added to the shopping list' : 'Everything is already in stock or on the list' }))
+      .finally(() => { shopping.current = false })
+  }
 
   useEffect(() => {
     const n = parseNum(draft ?? '')
@@ -93,7 +110,7 @@ function Detail({ recipe }: { recipe: Recipe }) {
       <button className="btn danger-quiet" onClick={() => setAsking('delete')}><Trash2 size={18} /> Delete</button>
     </div> : <div className="actions">
       <button className="action" disabled={pending} onClick={() => setAsking('cook')}><ChefHat /><span>Cook</span></button>
-      <button className="action" disabled={pending} onClick={() => void act(() => grocy.post(`/recipes/${id}/add-not-fulfilled-products-to-shoppinglist`), 'Missing ingredients added to the shopping list')}>
+      <button className="action" disabled={pending} onClick={() => void shopMissing()}>
         <ShoppingCart /><span>Shop for missing</span></button>
     </div>}
 
