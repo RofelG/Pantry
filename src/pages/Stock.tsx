@@ -1,9 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { memo, useCallback, useDeferredValue, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { grocy } from '../lib/api.ts'
 import { act, active, qty, undoStock, useG, useMaster, useSoonDays } from '../lib/data.ts'
-import { clampOffset, directionLock, releaseAction, REVEAL } from '../lib/swipe.ts'
+import { directionLock, dragOffset, labelAtEdge, REVEAL, restOffset, snapTo, type Rest } from '../lib/swipe.ts'
 import { consumeBody, deleteBody, deleteTargets } from '../lib/stock.ts'
 import type { LogRow, Product, StockRow, Unit, Volatile } from '../lib/types.ts'
 import { tone } from '../lib/urgency.ts'
@@ -145,20 +145,40 @@ interface UseAsk { product: Product; unit: Unit | undefined; quick: number; left
 interface DeleteAsk { product: Product; unit: Unit | undefined; amount: number; targets: StockRow[] }
 
 /**
- * A row that slides left to reveal Delete. Pointer events (touch and pen only) follow the finger, so the page keeps
- * scrolling vertically. Releasing past 60% of the row opens the same confirmation as tapping Delete.
+ * A row that slides left to reveal Delete, as in Apple Mail. Pointer events (touch and pen only) follow the finger.
+ * A release animates to the nearest of closed, short and full. Full opens the same confirmation as tapping Delete,
+ * once the row has finished moving. Nothing waits on transitionend, so a hidden tab cannot leave a row stuck.
  */
 function SwipeRow({ hasStock, label, onDelete, children }: { hasStock: boolean; label: string; onDelete: () => void; children: ReactNode }) {
-  const [rest, setRest] = useState(0)
+  const row = useRef<HTMLLIElement>(null)
+  const [rest, setRest] = useState<Rest>('closed')
   const [drag, setDrag] = useState<number | null>(null)
+  const [width, setWidth] = useState(0)
   const gesture = useRef<{ id: number; x: number; y: number; from: number; width: number; lock: 'pending' | 'horizontal' | 'vertical'; left: number } | null>(null)
   const fingers = useRef(0)
   // A second finger ends the gesture; nothing starts again until every finger has lifted.
   const spoiled = useRef(false)
   // A drag must not also count as a tap on the content.
   const dragged = useRef(false)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // A touch anywhere else closes an open row, as in Mail. Capture, so it runs before the other row starts moving.
+  useEffect(() => {
+    if (rest === 'closed') return
+    const outside = (e: Event) => { if (!row.current?.contains(e.target as Node)) setRest('closed') }
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [rest])
   if (!hasStock) return <li className="row stock-row"><div className="stock-main">{children}</div></li>
 
+  const settle = (next: Rest) => {
+    window.clearTimeout(timer.current)
+    setRest(next)
+    if (next === 'full') {
+      // Matches the .35s slide in stock.css. The row closes behind the dialog, so it is never left open.
+      timer.current = window.setTimeout(() => { setRest('closed'); onDelete() }, 350)
+    }
+  }
   const down = (e: PointerEvent<HTMLLIElement>) => {
     fingers.current++
     dragged.current = false
@@ -170,14 +190,16 @@ function SwipeRow({ hasStock, label, onDelete, children }: { hasStock: boolean; 
       return
     }
     if (spoiled.current) return
-    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: rest, width: e.currentTarget.clientWidth, lock: 'pending', left: rest }
+    const w = e.currentTarget.clientWidth
+    setWidth(w)
+    const from = restOffset(rest, w)
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from, width: w, lock: 'pending', left: from }
   }
   const move = (e: PointerEvent<HTMLLIElement>) => {
     const g = gesture.current
     if (!g || e.pointerId !== g.id) return
-    const dx = e.clientX - g.x
     if (g.lock === 'pending') {
-      g.lock = directionLock(dx, e.clientY - g.y)
+      g.lock = directionLock(e.clientX - g.x, e.clientY - g.y)
       if (g.lock === 'vertical') {
         gesture.current = null
         return
@@ -185,8 +207,10 @@ function SwipeRow({ hasStock, label, onDelete, children }: { hasStock: boolean; 
       if (g.lock === 'pending') return
       e.currentTarget.setPointerCapture(e.pointerId)
       dragged.current = true
+      // Measure from the lock point, so the content does not jump by the distance moved so far.
+      g.x = e.clientX
     }
-    g.left = clampOffset(g.from - dx, g.width)
+    g.left = dragOffset(g.from, e.clientX - g.x, g.width)
     setDrag(g.left)
   }
   const up = (e: PointerEvent<HTMLLIElement>) => {
@@ -196,21 +220,13 @@ function SwipeRow({ hasStock, label, onDelete, children }: { hasStock: boolean; 
     if (!g || e.pointerId !== g.id) return
     gesture.current = null
     setDrag(null)
-    if (g.lock !== 'horizontal') return
-    const action = releaseAction(g.left, g.from, g.width)
-    if (action === 'delete') open()
-    else setRest(action === 'reveal' ? REVEAL : 0)
+    if (g.lock === 'horizontal') settle(snapTo(g.left, g.width))
   }
   const cancel = (e: PointerEvent<HTMLLIElement>) => {
     fingers.current = Math.max(0, fingers.current - 1)
     if (fingers.current === 0) spoiled.current = false
     if (gesture.current?.id === e.pointerId) gesture.current = null
     setDrag(null)
-  }
-  // Back to rest first, so the row is not left open behind the dialog.
-  const open = () => {
-    setRest(0)
-    onDelete()
   }
   // Capture, so a drag or a tap on a revealed row never reaches the link or the Use button.
   const click = (e: MouseEvent<HTMLLIElement>) => {
@@ -221,21 +237,25 @@ function SwipeRow({ hasStock, label, onDelete, children }: { hasStock: boolean; 
       return
     }
     const button = (e.target as HTMLElement).closest('.stock-delete')
-    if (rest && !button) {
+    if (rest !== 'closed' && !button) {
       e.preventDefault()
       e.stopPropagation()
-      setRest(0)
+      setRest('closed')
     }
   }
 
-  return <li className="row stock-row stock-swipe"
+  const moving = drag !== null
+  const offset = Math.max(0, drag ?? restOffset(rest, width))
+  const edge = labelAtEdge(offset, width)
+  return <li ref={row} className="row stock-row stock-swipe"
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onClickCapture={click}
-    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setRest(0) }}>
-    <div className={`stock-main ${drag !== null ? 'dragging' : ''}`} style={{ transform: `translateX(${-(drag ?? rest)}px)` }}>{children}</div>
-    <div className="stock-reveal">
-      <button type="button" className="stock-delete" aria-label={label} onClick={open}
-        onFocus={() => setRest(REVEAL)}><Trash2 size={20} aria-hidden /><span>Delete</span></button>
-    </div>
+    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setRest('closed') }}>
+    <div className={`stock-main ${moving ? 'dragging' : ''}`} style={{ transform: `translateX(${-(drag ?? restOffset(rest, width))}px)` }}>{children}</div>
+    <div className={`stock-reveal ${moving ? 'dragging' : ''}`} style={{ width: offset }} />
+    <button type="button" className={`stock-delete ${moving ? 'dragging' : ''} ${edge ? 'at-edge' : ''}`} aria-label={label}
+      style={{ left: edge ? `calc(100% - ${offset}px)` : `calc(100% - ${REVEAL}px)`, '--jump': `${Math.max(0, offset - REVEAL)}px` } as CSSProperties}
+      onClick={() => { setRest('closed'); onDelete() }}
+      onFocus={() => setRest('short')}><Trash2 size={20} aria-hidden /><span>Delete</span></button>
   </li>
 }
 

@@ -31,24 +31,34 @@ label.field > span { font-weight: 600; }
 .scanner-error p { margin: 0; }
 
 .add-bar { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); text-align: left; }
-/* Swipe left to reveal Delete. SwipeRow moves .stock-main with a transform as the finger moves, and it settles with
-   a short transition on release. Delete sits under the opaque content until it is revealed, so it is neither visible
-   nor tappable at rest, but it can still take keyboard focus. touch-action pan-y keeps vertical scrolling. */
+/* Swipe left to reveal Delete, as in Apple Mail. SwipeRow sets the positions inline: the content's transform, the red
+   area's width, and the button's left edge. They follow the finger while it is down (.dragging, no transition) and
+   ease to rest on release. Delete sits under the opaque content until revealed, so it is neither visible nor tappable
+   at rest, but it can still take keyboard focus. touch-action pan-y keeps vertical scrolling. */
 li.stock-row { padding: 0; gap: 0; }
 li.stock-swipe { position: relative; overflow: hidden; align-items: stretch; touch-action: pan-y; }
 .stock-main {
   position: relative; z-index: 1; display: flex; flex: 0 0 100%; align-items: center; min-width: 0; min-height: 64px;
-  background: var(--surface);
+  background: var(--surface); transition: transform .35s cubic-bezier(.32, .72, 0, 1);
 }
-li.stock-swipe .stock-main { transition: transform .2s ease-out; }
-.stock-main.dragging { transition: none; }
+.stock-main.dragging, .stock-reveal.dragging, .stock-delete.dragging { transition: none; }
 .stock-main .row-tap { min-width: 0; }
-.stock-reveal { position: absolute; inset: 0; display: flex; justify-content: flex-end; background: var(--bad); color: var(--surface); }
+.stock-reveal {
+  position: absolute; top: 0; right: 0; bottom: 0; background: var(--bad);
+  transition: width .35s cubic-bezier(.32, .72, 0, 1);
+}
 .stock-delete {
-  display: flex; flex: 0 0 96px; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  border: 0; background: transparent; color: inherit; font-weight: 600; font-size: .875rem;
+  position: absolute; top: 0; bottom: 0; width: 96px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 4px; border: 0; background: transparent; color: var(--surface); font-weight: 600; font-size: .875rem;
+  transition: left .35s cubic-bezier(.32, .72, 0, 1);
 }
 .stock-delete:focus-visible { outline: 3px solid var(--surface); outline-offset: -6px; }
+/* Crossing the full threshold moves the label between the slot and the edge. An animation eases that jump while the
+   finger is down, when a transition would make the label trail behind it. --jump is the distance between the two. */
+.stock-delete.dragging > * { animation: stock-back .2s ease-out; }
+.stock-delete.dragging.at-edge > * { animation: stock-out .2s ease-out; }
+@keyframes stock-out { from { transform: translateX(var(--jump)); } }
+@keyframes stock-back { from { transform: translateX(calc(-1 * var(--jump))); } }
 /* Same height as the date stamp (56px), so the Use button and the stamp line up. */
 li.stock-row .row-act { height: 56px; }
 .shop-row .row-act { min-width: 44px; margin-right: 6px; padding: 0 8px; }
