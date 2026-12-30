@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { grocy, where } from '../lib/api.ts'
-import { act, active, num, qty, undoStock, useConversions, useFlag, useG, useMaster, useMoney, useObjects } from '../lib/data.ts'
+import { act, active, num, qty, savedListId, undoStock, useConversions, useFlag, useG, useMaster, useMoney, useObjects } from '../lib/data.ts'
 import { formatDate, NEVER, relative, today } from '../lib/dates.ts'
+import { pickList } from '../lib/shopping.ts'
 import { addAmount, consumeBody, countAmount, defaultDueDate, isTare, round, snap, unitPrice } from '../lib/stock.ts'
 import type { Conversion, Entry, Location, LogRow, Named, ProductDetails } from '../lib/types.ts'
 import { Choice, Loaded, parseNum, Sheet, Stepper, Switch } from './base.tsx'
@@ -92,8 +93,7 @@ function Form({ mode, productId, amount: startAmount, quId, entry, onClose, onDo
   const price = unitPrice(parseNum(total), stock)
   const destinations = active(locations).filter((l) => l.id !== fromId)
   const to = place ?? (destinations.length === 1 ? destinations[0].id : null)
-  const listId = pickedList
-    ?? lists.find((l) => l.id === Number(localStorage.getItem('shoppingList')))?.id ?? lists[0]?.id ?? 1
+  const listId = pickedList ?? pickList(lists, savedListId())
 
   const quick = mode === 'use' && max > 0 ? [['1', Math.min(1, max / factor)], ['Half', max / factor / 2], ['All', max / factor]] as const : []
   const unitChoices = tare ? [stockUnit] : conv.unitIds(productId, stockUnit)

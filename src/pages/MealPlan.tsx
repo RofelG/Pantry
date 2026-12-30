@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { grocy, where } from '../lib/api.ts'
 import { addDays, formatDate, formatDay, startOfWeek, today } from '../lib/dates.ts'
-import { act, qty, undoStock, useConversions, useMaster, useObjects } from '../lib/data.ts'
-import { mealNeeds, type MealNeedsInput } from '../lib/mealNeeds.ts'
-import type { LogRow, Meal, Recipe, RecipePos, Section, ShoppingItem, StockRow } from '../lib/types.ts'
+import { act, qty, undoStock, useConversions, useMaster, useObjects, useShoppingListId } from '../lib/data.ts'
+import type { MealNeedsInput } from '../lib/mealNeeds.ts'
+import { shopFor } from '../lib/shopFor.ts'
+import type { LogRow, Meal, Recipe, Section } from '../lib/types.ts'
 import { Confirm, Loaded, Page, Sheet } from '../ui/base.tsx'
 import { DateField } from '../ui/DatePicker.tsx'
 import { MealWizard } from '../ui/MealWizard.tsx'
@@ -18,27 +19,17 @@ async function shadowOf(meal: Meal) {
   return r
 }
 
-/** Adds what the meals need beyond stock and shopping lists. Resolves to the number of products added. */
-async function addNeeds(meals: Meal[], stockUnit: (productId: number) => number | undefined) {
+/** Gathers the ingredients of the planned recipes and hands them, with the product meals, to the shared shopping step. */
+async function addNeeds(meals: Meal[], listId: number, stockUnit: (productId: number) => number | undefined) {
   const rows: MealNeedsInput['rows'] = []
   for (const m of meals.filter((x) => x.type === 'recipe')) {
     const shadow = await shadowOf(m)
     rows.push(...await grocy.get<MealNeedsInput['rows']>(`/objects/recipes_pos_resolved${where(`recipe_id=${shadow.id}`)}`))
   }
-  const ids = [...new Set(rows.map((r) => r.recipe_pos_id))]
-  const positions = ids.length ? await grocy.get<RecipePos[]>(`/objects/recipes_pos${where(`id§^(${ids.join('|')})$`)}`) : []
-  const [stock, list] = await Promise.all([grocy.get<StockRow[]>('/stock'), grocy.get<ShoppingItem[]>('/objects/shopping_list')])
-  const needs = mealNeeds({
-    rows,
-    unchecked: new Set(positions.filter((p) => p.not_check_stock_fulfillment).map((p) => p.id)),
+  return shopFor({
+    listId, rows, stockUnit,
     products: meals.filter((m) => m.type === 'product').map((m) => ({ productId: m.product_id!, amount: m.product_amount })),
-    stock: new Map(stock.map((s) => [s.product_id, s.amount_aggregated])),
-    list,
   })
-  for (const n of needs) {
-    await grocy.post('/stock/shoppinglist/add-product', { product_id: n.productId, product_amount: n.amount, qu_id: stockUnit(n.productId) })
-  }
-  return needs.length
 }
 
 const copyOf = ({ day, type, recipe_id, recipe_servings, note, product_id, product_amount, product_qu_id, section_id, done }: Meal) =>
@@ -51,6 +42,7 @@ export default function MealPlan() {
   const recipes = useObjects<Recipe>('recipes', 'type=normal').data
   const sections = useObjects<Section>('meal_plan_sections').data
   const { products, units } = useMaster()
+  const listId = useShoppingListId()
   const conversions = useConversions(meals.data?.flatMap((m) => m.product_id ?? []) ?? [])
   const [adding, setAdding] = useState<string>()
   const [openId, setOpenId] = useState<number>()
@@ -70,7 +62,7 @@ export default function MealPlan() {
   const order = (m: Meal) => (m.section_id > 0 ? sectionOf(m)?.sort_number ?? 999 : 1000)
 
   const toShop = (meals.data ?? []).filter((m) => m.type !== 'note' && !m.done && m.day >= today())
-  const shop = () => act(() => addNeeds(toShop, (id) => products.get(id)?.qu_id_stock),
+  const shop = () => act(() => addNeeds(toShop, listId, (id) => products.get(id)?.qu_id_stock),
     (added) => ({ text: added ? 'Missing items added to the shopping list' : 'Everything is already in stock or on the list' }))
 
   return <Page title="Meal plan" info="mealplan" back="/more">

@@ -2,6 +2,7 @@ import { Check, Circle, EllipsisVertical, Pencil, Search, Trash2 } from 'lucide-
 import { useRef, useState } from 'react'
 import { grocy } from '../lib/api.ts'
 import { act, num, qty, refresh, useConversions, useMaster, useObjects, useTick } from '../lib/data.ts'
+import { pickList } from '../lib/shopping.ts'
 import { round } from '../lib/stock.ts'
 import type { Named, ShoppingItem } from '../lib/types.ts'
 import { Confirm, Empty, Loaded, Page, parseNum, Sheet, Stepper } from '../ui/base.tsx'
@@ -28,8 +29,8 @@ export default function Shopping() {
   const [askNotes, setAskNotes] = useState<ShoppingItem[] | null>(null)
   const stored = useRef(false)
 
-  const list = lists.data?.find((l) => l.id === picked) ?? lists.data?.[0]
-  const listId = list?.id ?? picked
+  const listId = pickList(lists.data, picked)
+  const list = lists.data?.find((l) => l.id === listId)
   const choose = (id: number) => { localStorage.setItem('shoppingList', String(id)); setPicked(id) }
   const mine = items.data?.filter((i) => i.shopping_list_id === listId) ?? []
   const ticked = mine.filter((i) => i.done)

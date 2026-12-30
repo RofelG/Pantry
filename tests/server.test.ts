@@ -8,6 +8,8 @@ describe('proxy allowlist', () => {
     ['GET', '/stock'], ['GET', '/objects/products/12'], ['POST', '/stock/products/3/consume'],
     ['GET', '/stock/products/by-barcode/ABC%2012'], ['GET', '/files/productpictures/Y29va2llcy5qcGc%3D'],
     ['PUT', '/stock/entry/9'], ['GET', '/objects/recipes/-96'],
+    ['GET', '/objects/stock_current_locations'],
+    ['POST', '/recipes/4/consume'], ['POST', '/stock/shoppinglist/add-product'],
   ])('allows %s %s', (m, p) => expect(isAllowed(m, p)).toBe(true))
 
   it.each([
@@ -17,6 +19,9 @@ describe('proxy allowlist', () => {
     ['GET', '/stock/products/by-barcode/%2e%2e'], ['GET', '/files/productpictures/..%2F..%2Fgrocy.db'],
     ['GET', '/stock/products/by-barcode/a%2Fb'], ['GET', '/stock/products/by-barcode/%ZZ'], ['GET', '/stock\\x'],
     ['POST', '/objects/stock_log'],
+    ['POST', '/objects/stock_current_locations'], ['PUT', '/objects/stock_current_locations/1'],
+    ['DELETE', '/objects/stock_current_locations/1'],
+    ['POST', '/recipes/4/add-not-fulfilled-products-to-shoppinglist'],
   ])('refuses %s %s', (m, p) => expect(isAllowed(m, p)).toBe(false))
 })
 

@@ -4,7 +4,7 @@ const editable = [
   'quantity_unit_conversions', 'shopping_list', 'shopping_lists', 'recipes', 'recipes_pos', 'recipes_nestings',
   'chores', 'batteries', 'tasks', 'task_categories', 'equipment', 'meal_plan', 'meal_plan_sections',
 ].join('|')
-const readable = `${editable}|stock_log|chores_log|quantity_unit_conversions_resolved|recipes_pos_resolved`
+const readable = `${editable}|stock_log|stock_current_locations|chores_log|quantity_unit_conversions_resolved|recipes_pos_resolved`
 const pictures = 'productpictures|recipepictures'
 const id = '-?\\d+'
 const seg = '[^/]+'
@@ -27,7 +27,7 @@ const patterns: Record<string, string[]> = {
     `/stock/products/${id}/(add|consume|transfer|inventory|open)`,
     `/stock/transactions/${seg}/undo`, `/stock/bookings/${id}/undo`,
     '/stock/shoppinglist/(add-missing-products|add-overdue-products|add-expired-products|clear|add-product|remove-product)',
-    `/recipes/${id}/(add-not-fulfilled-products-to-shoppinglist|consume|copy)`,
+    `/recipes/${id}/(consume|copy)`,
     `/chores/${id}/execute`, `/chores/executions/${id}/undo`, '/chores/executions/calculate-next-assignments',
     `/batteries/${id}/charge`, `/batteries/charge-cycles/${id}/undo`,
     `/tasks/${id}/(complete|undo)`,

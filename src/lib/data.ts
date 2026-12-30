@@ -5,6 +5,7 @@ import { useEffect, useMemo } from 'react'
 import { ApiError, grocy, request, where } from './api.ts'
 import { toast } from '../ui/toast.ts'
 import { nextPollDelay } from './pace.ts'
+import { pickList } from './shopping.ts'
 import type { AppConfig, Conversion, Location, LogRow, Named, Product, ShoppingItem, Unit } from './types.ts'
 
 const WEEK = 7 * 86_400_000
@@ -68,6 +69,10 @@ export function useG<T>(path: string | null) {
 }
 export const useObjects = <T,>(entity: string, ...query: string[]) =>
   useG<T[]>(`/objects/${entity}${query.length ? where(...query) : ''}`)
+
+/** The list picked on the Shopping page, kept on this device. Null when nothing is saved. */
+export const savedListId = () => Number(localStorage.getItem('shoppingList')) || null
+export const useShoppingListId = () => pickList(useObjects<Named>('shopping_lists').data, savedListId())
 
 export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: () => request<AppConfig>('GET', '/api/config') })
 export function useFlag() {

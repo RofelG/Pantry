@@ -2,7 +2,7 @@ import { CircleCheck, ListPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { grocy, where } from '../lib/api.ts'
-import { act, num, qty, useFlag, useG, useMaster, useSoonDays } from '../lib/data.ts'
+import { act, num, qty, useFlag, useG, useMaster, useShoppingListId, useSoonDays } from '../lib/data.ts'
 import { daysUntil, formatDay, NEVER, nowStamp, relative, today } from '../lib/dates.ts'
 import { tone, urgencyScore } from '../lib/urgency.ts'
 import type { BatteryRow, ChoreRow, Meal, Recipe, StockRow, Task, Volatile } from '../lib/types.ts'
@@ -29,6 +29,7 @@ function DoneButton({ label, run }: { label: string; run: () => Promise<unknown>
 
 export default function Home() {
   const flag = useFlag()
+  const listId = useShoppingListId()
   const soon = useSoonDays()
   const { products, units } = useMaster()
   const volatile = useG<Volatile>(`/stock/volatile?due_soon_days=${soon}`)
@@ -71,7 +72,7 @@ export default function Home() {
           <Thumb file={m.product.picture_file_name} name={m.name} />
           <span className="row-main"><b>{m.name}</b><small>{units.get(m.product.qu_id_stock) ? qty(Number(m.amount_missing), units.get(m.product.qu_id_stock)) : num(Number(m.amount_missing))} missing</small></span>
         </Link></li>)}</ul>
-        {flag('SHOPPINGLIST') && <button className="btn wide" onClick={() => act(() => grocy.post('/stock/shoppinglist/add-missing-products'), 'Added to the shopping list')}>
+        {flag('SHOPPINGLIST') && <button className="btn wide" onClick={() => act(() => grocy.post('/stock/shoppinglist/add-missing-products', { list_id: listId }), 'Added to the shopping list')}>
           <ListPlus size={20} /> Add all to shopping list
         </button>}
       </Section>}

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, grocy } from '../lib/api.ts'
-import { act, qty, undoStock, useFlag, useMaster } from '../lib/data.ts'
+import { act, qty, undoStock, useFlag, useMaster, useShoppingListId } from '../lib/data.ts'
 import { NEVER, today } from '../lib/dates.ts'
 import { barcodeVariants, consumeBody, defaultDueDate, isTare, printedBarcode, round } from '../lib/stock.ts'
 import type { LogRow, ProductDetails } from '../lib/types.ts'
@@ -25,6 +25,7 @@ export default function Scan() {
   const navigate = useNavigate()
   const { units, locations } = useMaster()
   const flag = useFlag()
+  const listId = useShoppingListId()
   const [mode, setMode] = useState<Mode>(() => modes.find((m) => m.value === localStorage.getItem('scanMode'))?.value ?? 'add')
   const [quick, setQuick] = useState(false)
   const [code, setCode] = useState('')
@@ -64,7 +65,7 @@ export default function Scan() {
     } else if (mode === 'list') {
       const n = await buying()
       text = `Listed ${say(n)}`
-      send = () => grocy.post('/stock/shoppinglist/add-product', { product_id: p.id, list_id: Number(localStorage.getItem('shoppingList')) || 1, product_amount: n, qu_id: p.qu_id_purchase })
+      send = () => grocy.post('/stock/shoppinglist/add-product', { product_id: p.id, list_id: listId, product_amount: n, qu_id: p.qu_id_purchase })
     } else {
       const have = mode === 'use' ? d.stock_amount_aggregated : round(d.stock_amount - d.stock_amount_opened)
       const n = Math.min(amount ?? ((mode === 'use' ? p.quick_consume_amount : p.quick_open_amount) || 1), have)
