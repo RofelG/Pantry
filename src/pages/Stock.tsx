@@ -1,9 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { grocy } from '../lib/api.ts'
 import { act, active, qty, undoStock, useG, useMaster, useSoonDays } from '../lib/data.ts'
-import { isFullSwipe } from '../lib/swipe.ts'
+import { clampOffset, directionLock, releaseAction, REVEAL } from '../lib/swipe.ts'
 import { consumeBody, deleteBody, deleteTargets } from '../lib/stock.ts'
 import type { LogRow, Product, StockRow, Unit, Volatile } from '../lib/types.ts'
 import { tone } from '../lib/urgency.ts'
@@ -144,46 +144,101 @@ async function undoAll(groups: LogRow[][]) {
 interface UseAsk { product: Product; unit: Unit | undefined; quick: number; left: number; label: string }
 interface DeleteAsk { product: Product; unit: Unit | undefined; amount: number; targets: StockRow[] }
 
-/** A row that reveals Delete when swiped left. A full swipe opens the same confirmation as tapping Delete. */
+/**
+ * A row that slides left to reveal Delete. Pointer events (touch and pen only) follow the finger, so the page keeps
+ * scrolling vertically. Releasing past 60% of the row opens the same confirmation as tapping Delete.
+ */
 function SwipeRow({ hasStock, label, onDelete, children }: { hasStock: boolean; label: string; onDelete: () => void; children: ReactNode }) {
-  const row = useRef<HTMLLIElement>(null)
-  const held = useRef(false)
-  const timer = useRef(0)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const [rest, setRest] = useState(0)
+  const [drag, setDrag] = useState<number | null>(null)
+  const gesture = useRef<{ id: number; x: number; y: number; from: number; width: number; lock: 'pending' | 'horizontal' | 'vertical'; left: number } | null>(null)
+  const fingers = useRef(0)
+  // A second finger ends the gesture; nothing starts again until every finger has lifted.
+  const spoiled = useRef(false)
+  // A drag must not also count as a tap on the content.
+  const dragged = useRef(false)
+  if (!hasStock) return <li className="row stock-row"><div className="stock-main">{children}</div></li>
 
-  // Only a settled position counts: scroll events while a finger is down, or still moving, just restart the wait.
-  const settle = () => {
-    const node = row.current
-    if (!node) return
-    const revealed = node.querySelector<HTMLElement>('.stock-delete')?.offsetWidth ?? 0
-    if (isFullSwipe(node.scrollLeft, revealed, node.scrollWidth - node.clientWidth)) open()
+  const down = (e: PointerEvent<HTMLLIElement>) => {
+    fingers.current++
+    dragged.current = false
+    if (e.pointerType === 'mouse') return
+    if (gesture.current) {
+      gesture.current = null
+      spoiled.current = true
+      setDrag(null)
+      return
+    }
+    if (spoiled.current) return
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: rest, width: e.currentTarget.clientWidth, lock: 'pending', left: rest }
   }
-  const wait = () => {
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(settle, 150)
+  const move = (e: PointerEvent<HTMLLIElement>) => {
+    const g = gesture.current
+    if (!g || e.pointerId !== g.id) return
+    const dx = e.clientX - g.x
+    if (g.lock === 'pending') {
+      g.lock = directionLock(dx, e.clientY - g.y)
+      if (g.lock === 'vertical') {
+        gesture.current = null
+        return
+      }
+      if (g.lock === 'pending') return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      dragged.current = true
+    }
+    g.left = clampOffset(g.from - dx, g.width)
+    setDrag(g.left)
   }
-  // Back to rest first, so the row is not left swiped behind the dialog.
+  const up = (e: PointerEvent<HTMLLIElement>) => {
+    fingers.current = Math.max(0, fingers.current - 1)
+    if (fingers.current === 0) spoiled.current = false
+    const g = gesture.current
+    if (!g || e.pointerId !== g.id) return
+    gesture.current = null
+    setDrag(null)
+    if (g.lock !== 'horizontal') return
+    const action = releaseAction(g.left, g.from, g.width)
+    if (action === 'delete') open()
+    else setRest(action === 'reveal' ? REVEAL : 0)
+  }
+  const cancel = (e: PointerEvent<HTMLLIElement>) => {
+    fingers.current = Math.max(0, fingers.current - 1)
+    if (fingers.current === 0) spoiled.current = false
+    if (gesture.current?.id === e.pointerId) gesture.current = null
+    setDrag(null)
+  }
+  // Back to rest first, so the row is not left open behind the dialog.
   const open = () => {
-    window.clearTimeout(timer.current)
-    if (row.current) row.current.scrollLeft = 0
+    setRest(0)
     onDelete()
   }
-  if (!hasStock) return <li className="row stock-row">{children}</li>
-  return <li ref={row} className="row stock-row stock-swipe"
-    onTouchStart={() => { held.current = true; window.clearTimeout(timer.current) }}
-    onTouchEnd={() => { held.current = false; wait() }}
-    onTouchCancel={() => { held.current = false; wait() }}
-    onScroll={() => { if (!held.current) wait() }}>
-    {children}
+  // Capture, so a drag or a tap on a revealed row never reaches the link or the Use button.
+  const click = (e: MouseEvent<HTMLLIElement>) => {
+    if (dragged.current) {
+      dragged.current = false
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    const button = (e.target as HTMLElement).closest('.stock-delete')
+    if (rest && !button) {
+      e.preventDefault()
+      e.stopPropagation()
+      setRest(0)
+    }
+  }
+
+  return <li className="row stock-row stock-swipe"
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onClickCapture={click}
+    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setRest(0) }}>
+    <div className={`stock-main ${drag !== null ? 'dragging' : ''}`} style={{ transform: `translateX(${-(drag ?? rest)}px)` }}>{children}</div>
     <div className="stock-reveal">
-      {/* Focus would otherwise scroll the button to mid-row, far enough to count as a full swipe. */}
       <button type="button" className="stock-delete" aria-label={label} onClick={open}
-        onFocus={(e) => { if (row.current) row.current.scrollLeft = e.currentTarget.offsetWidth }}><Trash2 size={20} aria-hidden /><span>Delete</span></button>
+        onFocus={() => setRest(REVEAL)}><Trash2 size={20} aria-hidden /><span>Delete</span></button>
     </div>
   </li>
 }
 
-// Each row is a native scroll-snap strip, so the browser owns the gesture.
 const List = memo(function List({ items, units, soon, from, onAsk, onDelete }: {
   items: Item[]; units: Map<number, Unit>; soon: number; from: string; onAsk: (ask: UseAsk) => void; onDelete: (ask: Omit<DeleteAsk, 'targets'>) => void
 }) {
@@ -192,15 +247,13 @@ const List = memo(function List({ items, units, soon, from, onAsk, onDelete }: {
       const unit = units.get(product.qu_id_stock)
       const quick = Math.min(product.quick_consume_amount || 1, amount)
       return <SwipeRow key={product.id} hasStock={amount > 0} label={`Delete all ${product.name}`} onDelete={() => onDelete({ product, unit, amount })}>
-        <div className="stock-main">
-          <Link className="row-tap" to={`/stock/${product.id}`} state={{ from }}>
-            <Thumb file={product.picture_file_name} name={product.name} />
-            <span className="row-main"><b>{product.name}</b><small>{amount > 0 ? qty(amount, unit) : 'None left'}{opened > 0 && ` · ${qty(opened)} opened`}</small></span>
-            {amount > 0 && <Stamp date={date} tone={tone(date, due, soon)} />}
-          </Link>
-          <button type="button" className="row-act" disabled={quick <= 0} aria-label={`Use ${qty(quick, unit)} of ${product.name}`}
-            onClick={() => onAsk({ product, unit, quick, left: amount - quick, label: qty(quick, unit) + ' of ' + product.name })}>Use</button>
-        </div>
+        <Link className="row-tap" to={`/stock/${product.id}`} state={{ from }}>
+          <Thumb file={product.picture_file_name} name={product.name} />
+          <span className="row-main"><b>{product.name}</b><small>{amount > 0 ? qty(amount, unit) : 'None left'}{opened > 0 && ` · ${qty(opened)} opened`}</small></span>
+          {amount > 0 && <Stamp date={date} tone={tone(date, due, soon)} />}
+        </Link>
+        <button type="button" className="row-act" disabled={quick <= 0} aria-label={`Use ${qty(quick, unit)} of ${product.name}`}
+          onClick={() => onAsk({ product, unit, quick, left: amount - quick, label: qty(quick, unit) + ' of ' + product.name })}>Use</button>
       </SwipeRow>
     })}
   </ul>
