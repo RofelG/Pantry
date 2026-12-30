@@ -1,12 +1,13 @@
-import { Minus, Plus } from 'lucide-react'
-import { memo, useDeferredValue, useMemo, useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { grocy } from '../lib/api.ts'
 import { act, active, qty, undoStock, useG, useMaster, useSoonDays } from '../lib/data.ts'
-import { consumeBody } from '../lib/stock.ts'
+import { isFullSwipe } from '../lib/swipe.ts'
+import { consumeBody, deleteBody, deleteTargets } from '../lib/stock.ts'
 import type { LogRow, Product, StockRow, Unit, Volatile } from '../lib/types.ts'
 import { tone } from '../lib/urgency.ts'
-import { Empty, Loaded, Page, Sheet, Stamp, Thumb } from '../ui/base.tsx'
+import { Confirm, Empty, Loaded, Page, Sheet, Stamp, Thumb } from '../ui/base.tsx'
 import { matches, ProductSearch, SearchBox } from '../ui/pickers.tsx'
 import { NewProductWizard } from '../ui/NewProductWizard.tsx'
 import { StockWizard } from '../ui/StockWizard.tsx'
@@ -34,6 +35,13 @@ export default function Stock() {
   const [adding, setAdding] = useState(false)
   const [creating, setCreating] = useState<string | null>(null)
   const [addId, setAddId] = useState<number | null>(null)
+  const [using, setUsing] = useState<UseAsk | null>(null)
+  const consuming = useRef(false)
+  const [removing, setRemoving] = useState<DeleteAsk | null>(null)
+  const deletingNow = useRef(false)
+  const askUse = useCallback((ask: UseAsk) => setUsing(ask), [])
+  // Sub products are looked up in the whole stock, not the filtered list, so a filter cannot hide part of the delete.
+  const askDelete = useCallback((ask: Omit<DeleteAsk, 'targets'>) => setRemoving({ ...ask, targets: deleteTargets(stock.data ?? [], ask.product.id) }), [stock.data])
   const search = useDeferredValue(q)
 
   const set = (key: string, value: string) => setParams((p) => {
@@ -80,7 +88,7 @@ export default function Stock() {
       </select>
     </div>
     <Loaded q={stock}>{() => items.length
-      ? <List items={items} units={units} soon={soon} from={from} />
+      ? <List items={items} units={units} soon={soon} from={from} onAsk={askUse} onDelete={askDelete} />
       : <Empty action={params.size
           ? <button type="button" className="btn" onClick={() => setParams({}, { replace: true })}>Show everything</button>
           : <button type="button" className="btn primary" onClick={() => setAdding(true)}>Add to stock</button>}>
@@ -93,24 +101,107 @@ export default function Stock() {
     </Sheet>}
     {creating !== null && <NewProductWizard name={creating || undefined} onClose={() => setCreating(null)} onCreated={setAddId} />}
     {addId !== null && <StockWizard mode="add" productId={addId} onClose={() => setAddId(null)} />}
+    {removing && <Confirm title={`Delete all ${removing.product.name}?`} yes="Delete" onClose={() => { setRemoving(null); deletingNow.current = false }}
+      text={`All ${qty(removing.amount, removing.unit)} will be removed from your stock. The product itself stays, and you can undo this.${
+        removing.targets.some((t) => t.product.id !== removing.product.id)
+          ? ` This includes ${removing.targets.filter((t) => t.product.id !== removing.product.id).map((t) => t.product.name).join(', ')}.` : ''}`}
+      onYes={() => {
+        // A second tap while the first is still running must not send the requests twice.
+        if (deletingNow.current) return Promise.resolve()
+        deletingNow.current = true
+        return act(() => removeAll(removing.targets), (groups) => ({ text: `Deleted all ${removing.product.name}`, undo: () => undoAll(groups) }))
+      }} />}
+    {using && <Confirm tone="primary" title={`Use ${using.label}?`} yes="Use" onClose={() => { setUsing(null); consuming.current = false }}
+      text={using.left > 0 ? `You will have ${qty(using.left, using.unit)} left.` : 'That is the last of it.'}
+      onYes={() => {
+        // A second tap while the first is still running must not use the stock twice.
+        if (consuming.current) return Promise.resolve()
+        consuming.current = true
+        return act(() => grocy.post<LogRow[]>(`/stock/products/${using.product.id}/consume`, consumeBody(using.product, using.quick)),
+          (rows) => ({ text: `Used ${qty(using.quick, using.unit)} of ${using.product.name}`, undo: undoStock(rows) }))
+      }} />}
   </Page>
 }
 
-const List = memo(function List({ items, units, soon, from }: { items: Item[]; units: Map<number, Unit>; soon: number; from: string }) {
+/** Empties each product in turn. If one fails, the ones already emptied are put back, so nothing is left half deleted. */
+async function removeAll(targets: StockRow[]): Promise<LogRow[][]> {
+  const done: LogRow[][] = []
+  try {
+    for (const t of targets) done.push(await grocy.post<LogRow[]>(`/stock/products/${t.product.id}/inventory`, deleteBody(t.product)))
+  } catch (e) {
+    await undoAll(done).catch(() => undefined)
+    throw e
+  }
+  return done
+}
+
+/** One Undo reverses every booking of the delete, newest first. */
+async function undoAll(groups: LogRow[][]) {
+  for (const rows of [...groups].reverse()) await undoStock(rows)?.()
+}
+
+/** What the Use button is asking about: the usual amount, and what would be left after it. */
+interface UseAsk { product: Product; unit: Unit | undefined; quick: number; left: number; label: string }
+interface DeleteAsk { product: Product; unit: Unit | undefined; amount: number; targets: StockRow[] }
+
+/** A row that reveals Delete when swiped left. A full swipe opens the same confirmation as tapping Delete. */
+function SwipeRow({ hasStock, label, onDelete, children }: { hasStock: boolean; label: string; onDelete: () => void; children: ReactNode }) {
+  const row = useRef<HTMLLIElement>(null)
+  const held = useRef(false)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  // Only a settled position counts: scroll events while a finger is down, or still moving, just restart the wait.
+  const settle = () => {
+    const node = row.current
+    if (!node) return
+    const revealed = node.querySelector<HTMLElement>('.stock-delete')?.offsetWidth ?? 0
+    if (isFullSwipe(node.scrollLeft, revealed, node.scrollWidth - node.clientWidth)) open()
+  }
+  const wait = () => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(settle, 150)
+  }
+  // Back to rest first, so the row is not left swiped behind the dialog.
+  const open = () => {
+    window.clearTimeout(timer.current)
+    if (row.current) row.current.scrollLeft = 0
+    onDelete()
+  }
+  if (!hasStock) return <li className="row stock-row">{children}</li>
+  return <li ref={row} className="row stock-row stock-swipe"
+    onTouchStart={() => { held.current = true; window.clearTimeout(timer.current) }}
+    onTouchEnd={() => { held.current = false; wait() }}
+    onTouchCancel={() => { held.current = false; wait() }}
+    onScroll={() => { if (!held.current) wait() }}>
+    {children}
+    <div className="stock-reveal">
+      {/* Focus would otherwise scroll the button to mid-row, far enough to count as a full swipe. */}
+      <button type="button" className="stock-delete" aria-label={label} onClick={open}
+        onFocus={(e) => { if (row.current) row.current.scrollLeft = e.currentTarget.offsetWidth }}><Trash2 size={20} aria-hidden /><span>Delete</span></button>
+    </div>
+  </li>
+}
+
+// Each row is a native scroll-snap strip, so the browser owns the gesture.
+const List = memo(function List({ items, units, soon, from, onAsk, onDelete }: {
+  items: Item[]; units: Map<number, Unit>; soon: number; from: string; onAsk: (ask: UseAsk) => void; onDelete: (ask: Omit<DeleteAsk, 'targets'>) => void
+}) {
   return <ul className="rows">
     {items.map(({ product, amount, opened, date, due }) => {
       const unit = units.get(product.qu_id_stock)
       const quick = Math.min(product.quick_consume_amount || 1, amount)
-      return <li className="row stock-row" key={product.id}>
-        <Link className="row-tap" to={`/stock/${product.id}`} state={{ from }}>
-          <Thumb file={product.picture_file_name} name={product.name} />
-          <span className="row-main"><b>{product.name}</b><small>{amount > 0 ? qty(amount, unit) : 'None left'}{opened > 0 && ` · ${qty(opened)} opened`}</small></span>
-          {amount > 0 && <Stamp date={date} tone={tone(date, due, soon)} />}
-        </Link>
-        <button type="button" className="row-act" disabled={quick <= 0} aria-label={`Use ${qty(quick, unit)} of ${product.name}`}
-          onClick={() => act(() => grocy.post<LogRow[]>(`/stock/products/${product.id}/consume`, consumeBody(product, quick)),
-            (rows) => ({ text: `Used ${qty(quick, unit)} of ${product.name}`, undo: undoStock(rows) }))}><Minus size={20} /></button>
-      </li>
+      return <SwipeRow key={product.id} hasStock={amount > 0} label={`Delete all ${product.name}`} onDelete={() => onDelete({ product, unit, amount })}>
+        <div className="stock-main">
+          <Link className="row-tap" to={`/stock/${product.id}`} state={{ from }}>
+            <Thumb file={product.picture_file_name} name={product.name} />
+            <span className="row-main"><b>{product.name}</b><small>{amount > 0 ? qty(amount, unit) : 'None left'}{opened > 0 && ` · ${qty(opened)} opened`}</small></span>
+            {amount > 0 && <Stamp date={date} tone={tone(date, due, soon)} />}
+          </Link>
+          <button type="button" className="row-act" disabled={quick <= 0} aria-label={`Use ${qty(quick, unit)} of ${product.name}`}
+            onClick={() => onAsk({ product, unit, quick, left: amount - quick, label: qty(quick, unit) + ' of ' + product.name })}>Use</button>
+        </div>
+      </SwipeRow>
     })}
   </ul>
 })

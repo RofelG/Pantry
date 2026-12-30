@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, Plus } from 'lucide-react'
+import { Check, Plus, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { grocy, where } from '../lib/api.ts'
 import { relative, today } from '../lib/dates.ts'
@@ -29,7 +29,8 @@ export default function Tasks() {
         <small>{[t.due_date && relative(t.due_date), users?.find((u) => u.id === t.assigned_to_user_id)?.display_name, categories?.find((c) => c.id === t.category_id)?.name].filter(Boolean).join(' · ')}</small>
       </span>
     </button>
-    <button className="row-act" aria-label={t.done ? `Reopen ${t.name}` : `Mark ${t.name} done`} onClick={() => toggle(t)}>{t.done ? <CheckCircle2 /> : <Circle />}</button>
+    <button className="row-act" aria-label={t.done ? `Reopen ${t.name}` : `Mark ${t.name} done`} onClick={() => toggle(t)}>
+      {t.done ? <><RotateCcw size={20} /> Reopen</> : <><Check size={20} /> Done</>}</button>
   </li>)}</ul>
 
   return <Page title="Tasks" info="tasks" back="/more" action={add}>

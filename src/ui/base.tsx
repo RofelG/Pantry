@@ -132,10 +132,11 @@ export function Switch({ checked, onChange, label, hint, info }: { checked: bool
     <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} /></label>{info && <Info topic={info} />}</div>
 }
 
-export function Confirm({ title, text, yes, onYes, onClose }: { title: string; text: string; yes: string; onYes: () => Promise<unknown>; onClose: () => void }) {
+/** Red is for deletes and unsafe actions. Pass tone="primary" for an everyday action that can be undone. */
+export function Confirm({ title, text, yes, onYes, onClose, tone = 'danger' }: { title: string; text: string; yes: string; onYes: () => Promise<unknown>; onClose: () => void; tone?: 'danger' | 'primary' }) {
   const [busy, setBusy] = useState(false)
   return <Sheet title={title} onClose={onClose} footer={<>
     <button className="btn" onClick={onClose}>Cancel</button>
-    <button className="btn danger" disabled={busy} onClick={async () => { setBusy(true); await onYes(); onClose() }}>{yes}</button>
+    <button className={`btn ${tone}`} disabled={busy} onClick={async () => { setBusy(true); await onYes(); onClose() }}>{yes}</button>
   </>}><p>{text}</p></Sheet>
 }

@@ -33,6 +33,24 @@ export function consumeBody(p: Tare, amount: number, opts: { spoiled?: boolean; 
   }
 }
 
+/**
+ * Deleting all stock sets the amount to zero through Grocy's inventory, which books a correction. It is not
+ * counted as used or spoiled. A weighed product is set to its empty container, as in a stock count.
+ */
+export const deleteBody = (p: Tare) => ({ new_amount: countAmount(p, 0) })
+
+export interface StockLine { amount: number; product: Pick<Product, 'id' | 'parent_product_id'> }
+/**
+ * The stock rows that "delete all" must empty, the product asked about first. Grocy keeps a parent's own stock and
+ * each sub product's stock apart, and refuses to set a parent to zero while its sub products hold stock, so every
+ * product that holds stock of its own is emptied separately. `amount` is the product's own stock, not the total.
+ */
+export function deleteTargets<T extends StockLine>(rows: T[], id: number): T[] {
+  return rows
+    .filter((r) => r.amount > 0 && (r.product.id === id || r.product.parent_product_id === id))
+    .sort((a, b) => Number(b.product.id === id) - Number(a.product.id === id))
+}
+
 const upcACheck = (eleven: string) => {
   let odd = 0
   let even = 0
